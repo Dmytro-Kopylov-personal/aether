@@ -22,60 +22,9 @@ Aether sits between your clients and the broker. It forwards every byte without 
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    subgraph Clients["MQTT Clients"]
-        C1["Device 1"]
-        C2["Device 2"]
-        C3["Device N"]
-    end
+![Aether MQTT capture proxy architecture](docs/diagrams/architecture.svg)
 
-    subgraph Aether["Aether Proxy"]
-        direction TB
-        Listener["TCP/TLS Listener<br/>:1883"]
-        Handler["Connection Handler<br/>per-client spawn"]
-        Fwd["Packet Forwarder<br/>raw bytes, zero re-encode"]
-        Schema["Schema Validator<br/>JSON Schema check"]
-
-        subgraph HotPath["Hot Path — per-packet"]
-            Emit["EventEmitter<br/>ArcSwap session inject"]
-            Queue["mpsc channel<br/>lock-free"]
-        end
-
-        subgraph Transports["Event Transports"]
-            direction LR
-            SQLite["SQLite<br/>batch writer"]
-            WS["WebSocket<br/>broadcast"]
-            File["JSONL File<br/>append"]
-        end
-    end
-
-    subgraph Broker["Backend Broker"]
-        MQTT["MQTT Broker<br/>:1884"]
-    end
-
-    subgraph Aux["Supporting Services"]
-        HTTP["HTTP API / UI<br/>--http-port"]
-        WebSocket["WebSocket Server<br/>--events-websocket-port"]
-        Prometheus["Prometheus<br/>--metrics-port"]
-        Hooks["External Hooks<br/>shell commands"]
-        S3["Cloud Storage<br/>S3 / MinIO"]
-    end
-
-    C1 & C2 & C3 --> Listener
-    Listener --> Handler
-    Handler --> Schema --> Emit --> Queue --> Fwd
-    Queue --> SQLite & WS & File
-    Fwd --> Broker
-
-    HTTP --- SQLite
-    WS --- WebSocket
-    HTTP --- Hooks
-    HTTP --- S3
-    HTTP --- Prometheus
-```
-
-**Data flow:** Clients → TLS termination → per-connection spawn → schema validation → event emission → packet forwarding → broker. Events fan out to SQLite (batch writer), WebSocket (broadcast), and JSONL file via a lock-free mpsc channel. `SessionAwareEmitter` decorates each event with the active recording session ID via a single `ArcSwap::load()` (lock-free, ~1ns).
+**Data flow:** Clients connect over TCP or TLS (MQTT 3.1.1 / 5.0) and Aether forwards the **raw binary MQTT bytes** untouched via `send_raw()` (zero re-encode — works with binary, Protobuf, CBOR, JSON, or any payload). When `--enable-events` is enabled, a **non-blocking passive tap** emits events through `SessionAwareEmitter` (a single lock-free `ArcSwap::load()`, ~1 ns) into a bounded `mpsc` channel that fans out to SQLite, WebSocket, and JSONL. Payload JSON Schema validation (`--schema-dir`) is strictly **optional** and passive — it only checks topics with a matching `.json` schema and never blocks or alters wire traffic.
 
 ## Quick start
 
@@ -295,35 +244,7 @@ Config-file-only options: `shutdown_timeout_secs` (default 30) — graceful shut
 
 ## Session workflow
 
-```mermaid
-sequenceDiagram
-    actor User
-    participant API as HTTP API
-    participant SM as SessionManager
-    participant Emitter as SessionAwareEmitter
-    participant DB as SQLite
-
-    User->>API: POST /api/sessions {"name":"debug-001"}
-    API->>SM: create(req)
-    SM->>DB: INSERT INTO sessions
-    SM-->>User: {id:1, name:"debug-001", is_active:false}
-
-    User->>API: POST /api/sessions/1/start
-    API->>SM: start_session(1)
-    SM->>DB: UPDATE sessions SET is_active=1, started_at_ns=...
-    SM->>Emitter: ArcSwap::store(Some(1))
-
-    Note over Emitter,DB: All inbound/outbound events now tagged with session_id=1
-
-    User->>API: POST /api/sessions/stop
-    API->>SM: stop_active_session()
-    SM->>Emitter: ArcSwap::store(None)
-    SM->>DB: UPDATE sessions SET is_active=0, stopped_at_ns=...
-
-    User->>API: GET /api/sessions/1/export?format=jsonl
-    API->>DB: SELECT events WHERE session_id=1
-    API-->>User: application/x-ndjson attachment
-```
+![Aether recording session lifecycle](docs/diagrams/session-workflow.svg)
 
 ## Hook configuration
 
