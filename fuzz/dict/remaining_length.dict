@@ -1,0 +1,50 @@
+# MQTT remaining-length encoding: magic bytes for the decoder
+# MQTT packet type bytes (first byte of any MQTT packet)
+# CONNECT
+"\x10"
+# CONNACK
+"\x20"
+# PUBLISH
+"\x30"
+# PUBACK
+"\x40"
+# PUBREC
+"\x50"
+# PUBREL
+"\x60"
+# PUBCOMP
+"\x70"
+# SUBSCRIBE
+"\x80"
+# SUBACK
+"\x90"
+# UNSUBSCRIBE
+"\xA0"
+# UNSUBACK
+"\xB0"
+# PINGREQ
+"\xC0"
+# PINGRESP
+"\xD0"
+# DISCONNECT
+"\xE0"
+
+# Variable-length encoding edge cases
+# continuation byte (high bit set, value 0)
+"\x80"
+# 2-byte: 128
+"\x80\x01"
+# 2-byte max
+"\xFF\x7F"
+# 3-byte: 16384
+"\x80\x80\x01"
+# 3-byte max
+"\xFF\xFF\x7F"
+# 4-byte: 2097152
+"\x80\x80\x80\x01"
+# 4-byte max (268,435,455)
+"\xFF\xFF\xFF\x7F"
+
+# Overflow regression input
+# 5 continuation bytes — must not overflow
+"\xFF\xFF\xFF\xFF\xFF"

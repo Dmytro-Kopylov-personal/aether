@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an idea for Aether
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, please check the [Contributing guide](../../CONTRIBUTING.md)
+        for the project's scope — Aether stays a focused MQTT capture proxy.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem are you trying to solve? What's missing or painful today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature you'd like to see. Include CLI flags, API endpoints, or UI changes if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds you use today, or alternative designs you've thought about.

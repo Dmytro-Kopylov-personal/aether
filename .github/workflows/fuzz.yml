@@ -1,0 +1,98 @@
+name: Fuzz
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "fuzz/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 3 * * 0" # weekly Sunday 3:17am UTC — deep fuzz
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "smoke (2 min) or deep (60 min per target)"
+        required: false
+        default: "deep"
+
+jobs:
+  # ── PR / push to main: short smoke test ──────────────────────────────
+  smoke:
+    name: "smoke/${{ matrix.target }}"
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - remaining_length
+          - packet_parse
+          - full_pipeline
+          - config_yaml
+          - session_create
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --debug
+
+      - name: Smoke fuzz (${{ matrix.target }})
+        run: |
+          DICT="fuzz/dict/${{ matrix.target }}.dict"
+          DICT_ARG=""
+          if [ -f "$DICT" ]; then DICT_ARG="-dict=$DICT"; fi
+          cargo +nightly fuzz run "${{ matrix.target }}" -- -max_total_time=120 $DICT_ARG
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-smoke-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore
+
+  # ── Schedule / manual dispatch: deep overnight fuzz ─────────────────
+  deep:
+    name: "deep/${{ matrix.target }}"
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - remaining_length
+          - packet_parse
+          - full_pipeline
+          - config_yaml
+          - session_create
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --debug
+
+      - name: Deep fuzz (${{ matrix.target }})
+        env:
+          MAX_SECS: ${{ github.event.inputs.mode == 'smoke' && '120' || '3600' }}
+        run: |
+          DICT="fuzz/dict/${{ matrix.target }}.dict"
+          DICT_ARG=""
+          if [ -f "$DICT" ]; then DICT_ARG="-dict=$DICT"; fi
+          echo "Running ${{ matrix.target }} for ${MAX_SECS}s with $DICT_ARG"
+          cargo +nightly fuzz run "${{ matrix.target }}" -- -max_total_time=$MAX_SECS $DICT_ARG
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-deep-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+          if-no-files-found: ignore

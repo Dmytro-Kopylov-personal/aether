@@ -1,0 +1,30 @@
+replicaCount: 1
+
+image:
+  repository: aether
+  pullPolicy: IfNotPresent
+  tag: "latest"
+
+service:
+  type: ClusterIP
+  mqttPort: 1883
+  metricsPort: 9090
+
+config:
+  backendHost: "mosquitto"
+  backendPort: 1884
+  metricsPort: 9090
+  logFormat: "json"
+  maxConnections: 10000
+  rustLog: "info"
+
+resources:
+  requests:
+    cpu: "100m"
+    memory: "64Mi"
+  limits:
+    cpu: "1000m"
+    memory: "256Mi"
+
+serviceMonitor:
+  enabled: false   # Set true if Prometheus Operator is installed

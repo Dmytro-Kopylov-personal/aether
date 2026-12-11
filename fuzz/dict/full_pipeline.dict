@@ -1,0 +1,40 @@
+# Combined MQTT packet parsing + property extraction dictionary
+# Includes all packet types plus MQTT 5.0 property identifiers
+
+# Packet types
+"\x10" "\x20" "\x30" "\x31" "\x32" "\x34" "\x38"
+"\x40" "\x50" "\x60" "\x70"
+"\x82" "\x90" "\xA2" "\xB0"
+"\xC0" "\xD0" "\xE0"
+
+# Protocol detection
+"\x00\x04MQTT"
+# MQTT 3.1.1
+"\x04"
+# MQTT 5.0
+"\x05"
+
+# V5 property IDs
+# Subscription Identifier
+"\x0B"
+# User Property
+"\x26"
+# Response Topic
+"\x08"
+# Correlation Data
+"\x09"
+# Payload Format Indicator
+"\x01"
+# Content Type
+"\x03"
+# Reason String
+"\x1F"
+
+# Variable-length remaining-length edge cases
+"\x00"
+"\x80\x01"
+"\xFF\x7F"
+"\xFF\xFF\x7F"
+"\xFF\xFF\xFF\x7F"
+# overflow regression
+"\xFF\xFF\xFF\xFF\xFF"

@@ -1,0 +1,92 @@
+# MQTT protocol tokens for packet parsing
+# Fixed header bytes (packet type + flags)
+# CONNECT
+"\x10"
+# CONNECT flags=0
+"\x10\x00"
+# CONNECT flags=clean_start
+"\x10\x02"
+# CONNECT flags=username
+"\x10\x80"
+# CONNECT flags=username+password
+"\x10\xC0"
+# CONNACK
+"\x20"
+# CONNACK session_not_present
+"\x20\x00"
+# CONNACK session_present
+"\x20\x01"
+# PUBLISH (QoS 0, no dup, no retain)
+"\x30"
+# PUBLISH (QoS 1)
+"\x32"
+# PUBLISH (QoS 2)
+"\x34"
+# PUBLISH (QoS 3, highest QoS flag bit)
+"\x38"
+# PUBLISH (retain)
+"\x31"
+# PUBLISH (QoS 1 + retain)
+"\x3A"
+# PUBACK
+"\x40"
+# PUBREC
+"\x50"
+# PUBREL
+"\x60"
+# PUBCOMP
+"\x70"
+# SUBSCRIBE (QoS placeholder)
+"\x82"
+# SUBACK
+"\x90"
+# UNSUBSCRIBE
+"\xA2"
+# UNSUBACK
+"\xB0"
+# PINGREQ
+"\xC0"
+# PINGRESP
+"\xD0"
+# DISCONNECT
+"\xE0"
+
+# Protocol name in CONNECT
+# Protocol name length 4 + "MQTT"
+"\x00\x04MQTT"
+# MQTT 3.1.1 protocol level
+"\x04"
+# MQTT 5.0 protocol level
+"\x05"
+
+# Variable-length encoding
+# zero remaining length (PINGREQ/PINGRESP)
+"\x00"
+# remaining length 2 (typical CONNACK)
+"\x02"
+# remaining length 4
+"\x04"
+
+# Connect flags byte
+# clean session? no
+"\x00"
+# clean session? yes
+"\x02"
+
+# MQTT 5.0 property identifiers
+# Subscription Identifier
+"\x0B"
+# Topic Alias
+"\x17"
+# User Property
+"\x26"
+# Response Topic
+"\x08"
+# Correlation Data
+"\x09"
+# Payload Format Indicator
+"\x01"
+# Message Expiry Interval
+"\x02"
+# Content Type
+"\x03"

@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aether.fullname" . }}
+  labels:
+    {{- include "aether.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "aether.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "aether.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: aether
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --proxy-port=1883
+            - --backend-host={{ .Values.config.backendHost }}
+            - --backend-port={{ .Values.config.backendPort | quote }}
+            - --metrics-port={{ .Values.config.metricsPort | quote }}
+            - --log-format={{ .Values.config.logFormat }}
+            - --max-connections={{ .Values.config.maxConnections | quote }}
+          env:
+            - name: RUST_LOG
+              value: {{ .Values.config.rustLog | quote }}
+          ports:
+            - containerPort: 1883
+              name: mqtt
+            - containerPort: 9090
+              name: metrics
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          livenessProbe:
+            tcpSocket:
+              port: mqtt
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: mqtt
+            initialDelaySeconds: 2
+            periodSeconds: 5

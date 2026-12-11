@@ -1,0 +1,20 @@
+# cargo audit configuration — see https://rustsec.org/book/cargo-audit/config.html
+
+[advisories]
+ignore = [
+    # rustls-webpki 0.102.8: pulled only by rumqttc 0.25.1 (latest release),
+    # a dev-dependency of the test suite. Patched versions exist only in the
+    # 0.103 line, which rumqttc does not accept. Not linked into shipped binaries.
+    "RUSTSEC-2026-0049",
+    "RUSTSEC-2026-0098",
+    "RUSTSEC-2026-0099",
+    "RUSTSEC-2026-0104",
+    # quinn-proto 0.11.14: an optional dependency of reqwest's `http3` feature,
+    # which is not enabled in any build (cargo tree shows no quinn in the graph).
+    # Present in Cargo.lock v4 only as an unresolved optional dependency.
+    "RUSTSEC-2026-0185",
+    # rustls-pemfile 2.2.0: unmaintained. Only in the graph via rumqttc 0.25.1
+    # (dev-dependency of the test suite); aether's own PEM parsing migrated to
+    # rustls-pki-types. Not linked into shipped binaries.
+    "RUSTSEC-2025-0134",
+]

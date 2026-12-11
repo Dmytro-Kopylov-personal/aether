@@ -1,0 +1,36 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "1884:1884"
+
+  aether:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "1883:1883"   # MQTT clients connect here
+      - "9090:9090"   # Prometheus metrics
+      - "8080:8080"   # HTTP API + UI
+    environment:
+      - RUST_LOG=info
+    volumes:
+      - aether-data:/data
+    command: >
+      --proxy-port 1883
+      --backend-host mosquitto
+      --backend-port 1884
+      --metrics-port 9090
+      --sqlite-enabled
+      --sqlite-path /data/aether.db
+      --sqlite-retention-days 7
+      --http-port 8080
+      --http-ui-dir /app/ui
+      --enable-events
+    depends_on:
+      - mosquitto
+
+volumes:
+  aether-data:

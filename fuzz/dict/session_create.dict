@@ -1,0 +1,46 @@
+# JSON syntax tokens for SessionCreateRequest deserialization fuzzing
+
+# JSON structural characters
+"{"
+"}"
+"["
+"]"
+":"
+","
+
+# JSON value tokens
+"\"\""
+"null"
+"true"
+"false"
+"0"
+"-1"
+"{}"
+"[]"
+
+# SessionCreateRequest field names
+"\"name\""
+"\"description\""
+"\"tags\""
+
+# Unicode edge cases
+"\"\\u0000\""
+"\"\\uD800\\uDC00\""
+"\"\\uFFFF\""
+
+# String edge cases
+"\"a\""
+"\"\\\"\""
+"\"\\\\\""
+"\"\\n\""
+"\"\\t\""
+
+# Array edge cases for tags
+"[]"
+"[\"\"]"
+"[\"a\"]"
+"[\"a\",\"b\"]"
+
+# Oversized inputs
+# 32-char string
+"\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""

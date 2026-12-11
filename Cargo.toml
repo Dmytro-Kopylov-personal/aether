@@ -1,0 +1,114 @@
+[package]
+name = "aether"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.95"
+authors = ["Aether Contributors"]
+description = "High-performance MQTT capture proxy"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Dmytro-Kopylov-personal/aether"
+keywords = ["mqtt", "proxy", "capture", "websocket"]
+categories = ["network-programming", "asynchronous", "web-programming"]
+exclude = [
+    "fuzz/",
+    ".github/",
+    "docker/",
+    "helm/",
+    "scripts/",
+    "docs/",
+    "aether.db",
+]
+
+[workspace]
+members = [".", "aetherctl"]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[profile.profiling]
+inherits = "release"
+debug = 1
+strip = "none"
+
+[dependencies]
+mqttbytes = "0.6"
+bytes = "1.5"
+tokio = { version = "1.0", features = ["full"] }
+async-trait = "0.1"
+futures-util = "0.3"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_yaml_ng = "0.10"
+serde_json = "1.0"
+base64 = "0.22"
+tokio-tungstenite = "0.24"
+fastrand = "2.0"
+arc-swap = "1.6"
+lazy_static = "1.5"
+metrics = "0.23"
+metrics-exporter-prometheus = "0.15"
+tokio-rustls = "0.26"
+rustls = "0.23"
+webpki-roots = "1.0"
+rusqlite = { version = "0.31", features = ["bundled"] }
+axum = "0.7"
+tower-http = { version = "0.5", features = ["fs"] }
+tokio-util = "0.7"
+jsonschema = "0.18"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+
+[dev-dependencies]
+tokio-test = "0.4"
+tempfile = "3.10"
+rumqttc = "0.25"
+proptest = "1.11.0"
+
+[[test]]
+name = "proxy_basic_test"
+path = "tests/integration/proxy_basic_test.rs"
+
+[[test]]
+name = "proxy_reconnect_test"
+path = "tests/integration/proxy_reconnect_test.rs"
+
+[[test]]
+name = "proxy_tls_test"
+path = "tests/integration/proxy_tls_test.rs"
+
+[[test]]
+name = "proxy_robustness_test"
+path = "tests/integration/proxy_robustness_test.rs"
+
+[[test]]
+name = "proxy_qos_test"
+path = "tests/integration/proxy_qos_test.rs"
+
+[[test]]
+name = "proxy_performance"
+path = "tests/benchmark/proxy_performance.rs"
+
+[[test]]
+name = "proxy_capture_test"
+path = "tests/integration/proxy_capture_test.rs"
+
+[[test]]
+name = "proxy_mqtt5_test"
+path = "tests/integration/proxy_mqtt5_test.rs"
+
+[[test]]
+name = "websocket_overhead"
+path = "tests/benchmark/websocket_overhead.rs"
+
+[[example]]
+name = "websocket_capture_client"
+path = "examples/websocket_capture_client.rs"

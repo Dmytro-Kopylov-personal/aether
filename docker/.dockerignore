@@ -1,0 +1,36 @@
+# VCS
+.git
+.gitignore
+
+# Rust build output
+target/
+**/target/
+
+# Local capture data (can be huge)
+aether.db
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+events.jsonl
+
+# Standalone fuzz project (needs nightly, not part of the image)
+fuzz/
+
+# Not needed in the image
+docs/
+.github/
+helm/
+scripts/
+tests/
+examples/
+
+# CI / meta
+.cargo/audit.toml
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~

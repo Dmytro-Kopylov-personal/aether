@@ -1,0 +1,37 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+*.log.*
+
+# Config (if contains secrets)
+config.local.yaml
+
+# Build artifacts
+*.o
+*.so
+*.dylib
+*.dll
+
+# Documentation build
+/doc/
+
+
+aether.db
+*.db-wal
+*.db-shm
+events.jsonl

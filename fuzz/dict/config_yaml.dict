@@ -1,0 +1,53 @@
+# YAML syntax tokens for config deserialization fuzzing
+
+# YAML structural characters
+"---"
+"..."
+": "
+" - "
+"# "
+
+# YAML scalars
+"true"
+"false"
+"null"
+"~"
+"yes"
+"no"
+"on"
+"off"
+
+# YAML collection markers
+"{"
+"}"
+"["
+"]"
+","
+
+# YAML special sequences
+">-"
+"|-"
+"&anchor"
+"*anchor"
+"<<:"
+
+# Common aether config keys
+"backend_addresses"
+"backend_host"
+"backend_port"
+"proxy_port"
+"tls"
+"cert"
+"key"
+"http_port"
+"sqlite"
+"events"
+"websocket"
+"metrics_port"
+
+# Numeric edge cases
+"0"
+"65535"
+"65536"
+# null byte in value
+"\x00"
