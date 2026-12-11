@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 516" width="1100" height="516" role="img" aria-label="Aether TLS Deployment Topologies">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+      .title { font-size: 13px; font-weight: 700; letter-spacing: 1.6px; fill: #00d9c8; }
+      .row-title { font-size: 12.5px; font-weight: 700; fill: #f1f5f9; }
+      .row-sub { font-size: 10.5px; fill: #94a3b8; }
+      .node-title { font-size: 12px; font-weight: 600; fill: #f1f5f9; }
+      .node-sub { font-size: 10px; fill: #94a3b8; }
+      .pill { font-size: 9.5px; font-weight: 700; letter-spacing: 0.6px; }
+      .flag { font-size: 10px; fill: #94a3b8; }
+      .legend { font-size: 11px; fill: #94a3b8; }
+    </style>
+
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.8" fill="#1e293b" opacity="0.6"/>
+    </pattern>
+
+    <marker id="arr-tls" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.4 L 8.8 5 L 0 8.6 z" fill="#00d9c8"/>
+    </marker>
+    <marker id="arr-mtls" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.4 L 8.8 5 L 0 8.6 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-plain" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.4 L 8.8 5 L 0 8.6 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="1099" height="515" rx="14" fill="#0b0e17" stroke="#1e293b"/>
+  <rect x="1" y="1" width="1098" height="514" rx="14" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <g transform="translate(26, 20)">
+    <rect x="2" y="7" width="12" height="9" rx="2" fill="none" stroke="#00d9c8" stroke-width="1.7"/>
+    <path d="M 5 7 V 4.5 A 3 3 0 0 1 11 4.5 V 7" fill="none" stroke="#00d9c8" stroke-width="1.7"/>
+    <text x="26" y="14" class="sans title">TLS DEPLOYMENT MODES</text>
+  </g>
+
+  <!-- Legend -->
+  <g transform="translate(586, 24)">
+    <line x1="0" y1="6" x2="26" y2="6" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-plain)"/>
+    <text x="34" y="10" class="sans legend">Plaintext TCP</text>
+
+    <line x1="134" y1="6" x2="160" y2="6" stroke="#00d9c8" stroke-width="2.4" marker-end="url(#arr-tls)"/>
+    <text x="168" y="10" class="sans legend">TLS 1.2 / 1.3 (rustls)</text>
+
+    <line x1="312" y1="6" x2="338" y2="6" stroke="#a78bfa" stroke-width="2.4" marker-end="url(#arr-mtls)"/>
+    <text x="346" y="10" class="sans legend">Mutual TLS (client cert)</text>
+  </g>
+  <line x1="24" y1="50" x2="1076" y2="50" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- ROW 1: TLS TERMINATION -->
+  <g transform="translate(24, 66)">
+    <rect width="1052" height="96" rx="10" fill="#0f1422" stroke="#222d48" stroke-width="1.1"/>
+    <text x="20" y="34" class="sans row-title">1. TLS Termination</text>
+    <text x="20" y="53" class="sans row-sub">Encrypt device edge,</text>
+    <text x="20" y="68" class="sans row-sub">plaintext internal broker</text>
+
+    <rect x="208" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="270" y="45" text-anchor="middle" class="sans node-title">MQTT Client</text>
+    <text x="270" y="61" text-anchor="middle" class="mono node-sub">TLS</text>
+
+    <line x1="332" y1="48" x2="452" y2="48" stroke="#00d9c8" stroke-width="2.4" marker-end="url(#arr-tls)"/>
+    <rect x="362" y="26" width="60" height="16" rx="8" fill="#083344" stroke="#00d9c8" stroke-opacity="0.5"/>
+    <text x="392" y="37" text-anchor="middle" class="mono pill" fill="#5eead4">TLS</text>
+
+    <rect x="456" y="24" width="136" height="48" rx="8" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.6"/>
+    <text x="524" y="45" text-anchor="middle" class="sans node-title">Aether Proxy</text>
+    <text x="524" y="61" text-anchor="middle" class="mono node-sub">terminates TLS</text>
+
+    <line x1="592" y1="48" x2="704" y2="48" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-plain)"/>
+    <rect x="618" y="26" width="60" height="16" rx="8" fill="#141a2b" stroke="#334155"/>
+    <text x="648" y="37" text-anchor="middle" class="mono pill" fill="#94a3b8">PLAIN</text>
+
+    <rect x="708" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="770" y="45" text-anchor="middle" class="sans node-title">Broker</text>
+    <text x="770" y="61" text-anchor="middle" class="mono node-sub">:1884 plain</text>
+
+    <rect x="852" y="16" width="184" height="64" rx="7" fill="#0b111e" stroke="#1e293b"/>
+    <text x="864" y="34" class="mono flag" fill="#5eead4">--tls-enabled</text>
+    <text x="864" y="50" class="mono flag">--tls-cert server.crt</text>
+    <text x="864" y="66" class="mono flag">--tls-key server.key</text>
+  </g>
+
+  <!-- ROW 2: UPSTREAM TLS -->
+  <g transform="translate(24, 174)">
+    <rect width="1052" height="96" rx="10" fill="#0f1422" stroke="#222d48" stroke-width="1.1"/>
+    <text x="20" y="34" class="sans row-title">2. Upstream TLS</text>
+    <text x="20" y="53" class="sans row-sub">Local plain clients to</text>
+    <text x="20" y="68" class="sans row-sub">TLS cloud broker</text>
+
+    <rect x="208" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="270" y="45" text-anchor="middle" class="sans node-title">MQTT Client</text>
+    <text x="270" y="61" text-anchor="middle" class="mono node-sub">plaintext</text>
+
+    <line x1="332" y1="48" x2="452" y2="48" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-plain)"/>
+    <rect x="362" y="26" width="60" height="16" rx="8" fill="#141a2b" stroke="#334155"/>
+    <text x="392" y="37" text-anchor="middle" class="mono pill" fill="#94a3b8">PLAIN</text>
+
+    <rect x="456" y="24" width="136" height="48" rx="8" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.6"/>
+    <text x="524" y="45" text-anchor="middle" class="sans node-title">Aether Proxy</text>
+    <text x="524" y="61" text-anchor="middle" class="mono node-sub">initiates TLS</text>
+
+    <line x1="592" y1="48" x2="704" y2="48" stroke="#00d9c8" stroke-width="2.4" marker-end="url(#arr-tls)"/>
+    <rect x="618" y="26" width="60" height="16" rx="8" fill="#083344" stroke="#00d9c8" stroke-opacity="0.5"/>
+    <text x="648" y="37" text-anchor="middle" class="mono pill" fill="#5eead4">TLS</text>
+
+    <rect x="708" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="770" y="45" text-anchor="middle" class="sans node-title">Broker</text>
+    <text x="770" y="61" text-anchor="middle" class="mono node-sub">:8883 TLS</text>
+
+    <rect x="852" y="16" width="184" height="64" rx="7" fill="#0b111e" stroke="#1e293b"/>
+    <text x="864" y="41" class="mono flag" fill="#5eead4">--backend-tls-enabled</text>
+    <text x="864" y="59" class="mono flag">--backend-tls-ca ca.crt</text>
+  </g>
+
+  <!-- ROW 3: FULL END-TO-END TLS -->
+  <g transform="translate(24, 282)">
+    <rect width="1052" height="96" rx="10" fill="#0f1422" stroke="#222d48" stroke-width="1.1"/>
+    <text x="20" y="34" class="sans row-title">3. End-to-End TLS</text>
+    <text x="20" y="53" class="sans row-sub">Both hops encrypted,</text>
+    <text x="20" y="68" class="sans row-sub">full traffic inspection</text>
+
+    <rect x="208" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="270" y="45" text-anchor="middle" class="sans node-title">MQTT Client</text>
+    <text x="270" y="61" text-anchor="middle" class="mono node-sub">TLS</text>
+
+    <line x1="332" y1="48" x2="452" y2="48" stroke="#00d9c8" stroke-width="2.4" marker-end="url(#arr-tls)"/>
+    <rect x="362" y="26" width="60" height="16" rx="8" fill="#083344" stroke="#00d9c8" stroke-opacity="0.5"/>
+    <text x="392" y="37" text-anchor="middle" class="mono pill" fill="#5eead4">TLS</text>
+
+    <rect x="456" y="24" width="136" height="48" rx="8" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.6"/>
+    <text x="524" y="45" text-anchor="middle" class="sans node-title">Aether Proxy</text>
+    <text x="524" y="61" text-anchor="middle" class="mono node-sub">inspect &amp; re-wrap</text>
+
+    <line x1="592" y1="48" x2="704" y2="48" stroke="#00d9c8" stroke-width="2.4" marker-end="url(#arr-tls)"/>
+    <rect x="618" y="26" width="60" height="16" rx="8" fill="#083344" stroke="#00d9c8" stroke-opacity="0.5"/>
+    <text x="648" y="37" text-anchor="middle" class="mono pill" fill="#5eead4">TLS</text>
+
+    <rect x="708" y="24" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="770" y="45" text-anchor="middle" class="sans node-title">Broker</text>
+    <text x="770" y="61" text-anchor="middle" class="mono node-sub">:8883 TLS</text>
+
+    <rect x="852" y="16" width="184" height="64" rx="7" fill="#0b111e" stroke="#1e293b"/>
+    <text x="864" y="34" class="mono flag" fill="#5eead4">--tls-enabled</text>
+    <text x="864" y="50" class="mono flag" fill="#5eead4">--backend-tls-enabled</text>
+    <text x="864" y="66" class="mono flag">--tls-cert/key + ca</text>
+  </g>
+
+  <!-- ROW 4: MUTUAL TLS (CLIENT CERT AUTH) -->
+  <g transform="translate(24, 390)">
+    <rect width="1052" height="102" rx="10" fill="#0f1422" stroke="#3b2f63" stroke-width="1.2"/>
+    <text x="20" y="36" class="sans row-title">4. Mutual TLS (mTLS)</text>
+    <text x="20" y="55" class="sans row-sub">Verify client X.509 cert</text>
+    <text x="20" y="70" class="sans row-sub">against CA (WebPKI)</text>
+
+    <rect x="208" y="26" width="124" height="48" rx="8" fill="#18152b" stroke="#a78bfa" stroke-opacity="0.65"/>
+    <text x="270" y="47" text-anchor="middle" class="sans node-title">MQTT Client</text>
+    <text x="270" y="63" text-anchor="middle" class="mono node-sub" fill="#c4b5fd">client.crt + key</text>
+
+    <line x1="332" y1="50" x2="452" y2="50" stroke="#a78bfa" stroke-width="2.4" marker-end="url(#arr-mtls)"/>
+    <rect x="358" y="28" width="68" height="16" rx="8" fill="#2e1065" stroke="#a78bfa" stroke-opacity="0.65"/>
+    <text x="392" y="39" text-anchor="middle" class="mono pill" fill="#ddd6fe">mTLS</text>
+
+    <rect x="456" y="26" width="136" height="48" rx="8" fill="#141c2f" stroke="#a78bfa" stroke-opacity="0.7"/>
+    <text x="524" y="47" text-anchor="middle" class="sans node-title">Aether Proxy</text>
+    <text x="524" y="63" text-anchor="middle" class="mono node-sub">verifies client CA</text>
+
+    <line x1="592" y1="50" x2="704" y2="50" stroke="#00d9c8" stroke-width="2.2" marker-end="url(#arr-tls)"/>
+    <rect x="610" y="28" width="76" height="16" rx="8" fill="#083344" stroke="#00d9c8" stroke-opacity="0.45"/>
+    <text x="648" y="39" text-anchor="middle" class="mono pill" fill="#5eead4">PLAIN / TLS</text>
+
+    <rect x="708" y="26" width="124" height="48" rx="8" fill="#141a2b" stroke="#2a3654"/>
+    <text x="770" y="47" text-anchor="middle" class="sans node-title">Broker</text>
+    <text x="770" y="63" text-anchor="middle" class="mono node-sub">:1884 / :8883</text>
+
+    <rect x="852" y="14" width="184" height="74" rx="7" fill="#0b111e" stroke="#3b2f63"/>
+    <text x="864" y="34" class="mono flag" fill="#c4b5fd">--tls-client-verification</text>
+    <text x="864" y="52" class="mono flag">--tls-ca ca.crt</text>
+    <text x="864" y="70" class="mono flag">--tls-cert/key</text>
+  </g>
+</svg>

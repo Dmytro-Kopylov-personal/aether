@@ -1,325 +1,127 @@
-# TLS Testing Strategy
+# TLS Configuration & Testing
 
-## Overview
+Aether uses `rustls` 0.23 (with the `aws-lc-rs` crypto provider and `rustls-pki-types` for PEM parsing) — pure Rust TLS with no OpenSSL runtime dependency.
 
-TLS support is fully implemented: client TLS (termination), upstream TLS to the broker, end-to-end TLS, and client certificate verification. This document covers the test strategy and certificate generation.
+![Aether TLS Deployment Modes](../diagrams/tls-modes.svg)
 
-## Generating TLS Certificates
+---
 
-To use TLS with Aether, you need a certificate and private key. Here's how to generate a self-signed certificate for testing:
+## TLS Modes & CLI Flags
 
-### Quick Self-Signed Certificate (macOS / Linux)
+### 1. TLS Termination (Client TLS → Plain Broker)
 
 ```bash
-# Generate private key
-openssl genrsa -out server.key 2048
-
-# Generate self-signed certificate (valid 365 days)
-openssl req -new -x509 -key server.key -out server.crt -days 365 \
-  -subj "/C=US/ST=CA/L=SF/O=Aether/CN=localhost"
-
-# Start Aether with TLS
-aether --tls-enabled --tls-cert server.crt --tls-key server.key
+aether \
+  --tls-enabled \
+  --tls-cert server.crt \
+  --tls-key server.key
 ```
 
-### Client Certificate Authentication
+### 2. Upstream TLS (Plain Client → TLS Broker)
 
 ```bash
-# Generate CA key and cert
+aether \
+  --backend-host mqtt.example.com \
+  --backend-port 8883 \
+  --backend-tls-enabled \
+  --backend-tls-ca ca.crt
+```
+
+When `--backend-tls-ca` is omitted, Aether verifies the broker certificate against Mozilla's root store (`webpki-roots`). For local self-signed brokers during testing, `--backend-tls-insecure` skips certificate verification (never use in production).
+
+### 3. End-to-End TLS (Client TLS → TLS Broker)
+
+```bash
+aether \
+  --tls-enabled --tls-cert server.crt --tls-key server.key \
+  --backend-host mqtt.example.com --backend-port 8883 \
+  --backend-tls-enabled --backend-tls-ca broker-ca.crt
+```
+
+### 4. Mutual TLS (Client Certificate Authentication)
+
+```bash
+aether \
+  --tls-enabled \
+  --tls-cert server.crt \
+  --tls-key server.key \
+  --tls-ca ca.crt \
+  --tls-client-verification
+```
+
+Clients must present a valid X.509 certificate signed by `ca.crt` with the `clientAuth` Extended Key Usage.
+
+---
+
+## Generating Test Certificates
+
+### Self-Signed Server Certificate
+
+```bash
+openssl genrsa -out server.key 2048
+openssl req -new -x509 -key server.key -out server.crt -days 365 \
+  -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+```
+
+### CA + Server + Client Certificates (for mTLS)
+
+```bash
+# CA
 openssl genrsa -out ca.key 2048
-openssl req -new -x509 -key ca.key -out ca.crt -days 3650 \
-  -subj "/C=US/ST=CA/L=SF/O=AetherCA/CN=AetherCA"
+openssl req -new -x509 -key ca.key -out ca.crt -days 3650 -subj "/CN=AetherTestCA"
 
-# Generate client key and CSR
+# Server certificate
+openssl genrsa -out server.key 2048
+openssl req -new -key server.key -out server.csr -subj "/CN=localhost"
+openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out server.crt -days 365 \
+  -extfile <(printf "subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth")
+
+# Client certificate (includes clientAuth EKU required by rustls)
 openssl genrsa -out client.key 2048
-openssl req -new -key client.key -out client.csr \
-  -subj "/C=US/ST=CA/L=SF/O=Client/CN=client"
-
-# Sign client cert with CA
-openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key \
-  -CAcreateserial -out client.crt -days 365
-
-# Start Aether requiring client certs
-aether --tls-enabled --tls-cert server.crt --tls-key server.key \
-       --tls-ca ca.crt --tls-client-verification
+openssl req -new -key client.key -out client.csr -subj "/CN=test-client"
+openssl x509 -req -in client.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+  -out client.crt -days 365 \
+  -extfile <(printf "extendedKeyUsage=clientAuth")
 ```
 
 ### Production Certificates
 
-For production, use certificates from a trusted CA (e.g., Let's Encrypt):
+Use certificates issued by a trusted CA (for example Let's Encrypt):
+
 ```bash
-certbot certonly --standalone -d your-domain.com
 aether --tls-enabled \
-  --tls-cert /etc/letsencrypt/live/your-domain.com/fullchain.pem \
-  --tls-key /etc/letsencrypt/live/your-domain.com/privkey.pem
+  --tls-cert /etc/letsencrypt/live/mqtt.example.com/fullchain.pem \
+  --tls-key /etc/letsencrypt/live/mqtt.example.com/privkey.pem
 ```
 
-## Current Status
+---
 
-- ✅ **TLS test infrastructure created**: Certificate generation, test helpers
-- ✅ **TLS implementation**: Fully implemented in proxy
-  - TLS termination (client TLS → proxy → broker plain)
-  - Upstream TLS (client plain → proxy → broker TLS)
-  - Full TLS (client TLS → proxy → broker TLS)
-- ✅ **TLS client support**: Implemented in test client (`TestMqttClient::connect_tls`)
-- ✅ **TLS tests**: Most tests passing
-  - `test_tls_termination`: ✅ PASSING
-  - `test_upstream_tls`: ✅ PASSING
-  - `test_full_tls`: ✅ PASSING (when run individually)
-  - `test_tls_handshake_failure`: ✅ PASSING
-  - `test_tls_with_client_cert`: ✅ PASSING (re-enabled with the rustls 0.23 upgrade)
+## Running the TLS Test Suite
 
-## Test Infrastructure
-
-### Certificate Generation
-
-The test suite includes `TlsTestCerts` which automatically generates test certificates:
-
-```rust
-let tls_config = TlsTestConfig::without_client_verification()?;
-// Provides:
-// - CA certificate
-// - Server certificate and key
-// - Client certificate and key
-```
-
-**Requirements:**
-- `openssl` must be installed
-- Certificates are generated in a temporary directory
-- Automatically cleaned up when test completes
-
-### Test Helpers
-
-**TlsTestCerts:**
-- Generates CA, server, and client certificates
-- Uses openssl command-line tools
-- Returns error if openssl is not available
-
-**TlsTestConfig:**
-- Wraps `TlsTestCerts` with configuration
-- `with_client_verification()`: Enable client cert verification
-- `without_client_verification()`: Disable client cert verification
-
-## Test Scenarios
-
-### 1. TLS Termination
-
-**Test**: `test_tls_termination`
-
-**Scenario:**
-- Client connects to proxy with TLS
-- Proxy terminates TLS and forwards plain MQTT to broker
-- Broker receives plain MQTT
-
-**Flow:**
-```
-Client (TLS) → Proxy (TLS termination) → Broker (plain MQTT)
-```
-
-### 2. TLS with Client Certificate
-
-**Test**: `test_tls_with_client_cert`
-
-**Scenario:**
-- Client connects with TLS and client certificate
-- Proxy verifies client certificate
-- Connection succeeds if certificate is valid
-
-### 3. TLS Handshake Failure
-
-**Test**: `test_tls_handshake_failure`
-
-**Scenario:**
-- Client connects with invalid certificate
-- Proxy rejects connection
-- Connection fails
-
-### 4. Upstream TLS
-
-**Test**: `test_upstream_tls`
-
-**Scenario:**
-- Client connects to proxy with plain MQTT
-- Proxy connects to broker with TLS
-- Broker receives TLS-encrypted MQTT
-
-**Flow:**
-```
-Client (plain) → Proxy → Broker (TLS)
-```
-
-### 5. Full TLS
-
-**Test**: `test_full_tls`
-
-**Scenario:**
-- Client connects to proxy with TLS
-- Proxy connects to broker with TLS
-- End-to-end TLS encryption
-
-**Flow:**
-```
-Client (TLS) → Proxy → Broker (TLS)
-```
-
-## Implementation Plan
-
-### Phase 1: Test Infrastructure ✅
-
-- [x] Certificate generation (`TlsTestCerts`, `TlsTestConfig`)
-- [x] Test helpers
-- [x] Test placeholders
-
-### Phase 2: TLS Implementation ✅
-
-- [x] Add TLS dependencies (`tokio-rustls`, `rustls`, `rustls-pemfile`)
-- [x] Implement TLS server in proxy (`src/proxy/tls.rs`, `src/proxy/server.rs`)
-- [x] Implement TLS client in proxy (upstream) (`src/proxy/forwarder.rs`)
-- [x] Add TLS configuration to Config (`src/config.rs`)
-- [x] Update ConnectionHandler for TLS (`src/proxy/connection.rs`)
-
-### Phase 3: Test Implementation ✅
-
-- [x] Implement `TestProxy::with_tls()`
-- [x] Implement `TestProxy::with_tls_and_client_auth()`
-- [x] Implement `TestProxy::with_upstream_tls()`
-- [x] Implement `TestProxy::with_full_tls()`
-- [x] Implement `TestMqttClient::connect_tls()`
-- [x] Implement `TestMqttClient::connect_tls_with_client_cert()`
-- [x] Implement `TestBroker::start_with_tls()`
-- [x] Enable TLS tests (most tests enabled and passing)
-
-### Phase 4: Client Certificate Test ✅
-
-- [x] Re-enable `test_tls_with_client_cert` with the rustls 0.23 upgrade
-
-## Running TLS Tests
-
-### Running All TLS Tests
+Prerequisites: `mosquitto` and `openssl` on `PATH`.
 
 ```bash
-# Run all TLS tests (most are enabled and passing)
 cargo test --test proxy_tls_test
-
-# Run with output
-cargo test --test proxy_tls_test -- --nocapture
-
-# Run ignored tests (if any)
-cargo test --test proxy_tls_test -- --ignored
 ```
 
-### Test Status
+The suite in [tests/integration/proxy_tls_test.rs](../../tests/integration/proxy_tls_test.rs) generates ephemeral CA, server, and client certificates in a temporary directory (`TlsTestCerts` / `TlsTestConfig` in `tests/common/tls.rs`) and tests:
 
-- ✅ `test_tls_termination` - PASSING
-- ✅ `test_upstream_tls` - PASSING
-- ✅ `test_full_tls` - PASSING (when run individually; may have port conflicts when all tests run together)
-- ✅ `test_tls_handshake_failure` - PASSING
-- ✅ `test_tls_with_client_cert` - PASSING
+| Test | Coverage |
+|------|----------|
+| `test_tls_termination` | Client TLS → proxy termination → plain broker |
+| `test_upstream_tls` | Plain client → proxy → TLS broker |
+| `test_full_tls` | Client TLS → proxy → TLS broker |
+| `test_tls_with_client_cert` | Mutual TLS client certificate verification |
+| `test_tls_handshake_failure` | Untrusted / invalid client certificate rejection |
 
-## Prerequisites
+*(Note: On Ubuntu with AppArmor enabled for `mosquitto`, the default AppArmor profile blocks `mosquitto` from reading temporary TLS config files under `/tmp`. CI unloads the profile before running `cargo test`.)*
 
-### Required for TLS Tests
+---
 
-1. **openssl**: For certificate generation
-   ```bash
-   # macOS
-   brew install openssl
-   
-   # Ubuntu/Debian
-   sudo apt-get install openssl
-   ```
+## Related Documentation
 
-2. **TLS Dependencies**:
-   - `tokio-rustls`
-   - `rustls`
-   - `rustls-pemfile`
-
-## Test Certificate Details
-
-### Generated Certificates
-
-- **CA Certificate**: Self-signed, valid for 365 days
-- **Server Certificate**: Signed by CA, CN=localhost
-- **Client Certificate**: Signed by CA, CN=test-client
-- **Key Size**: 2048 bits (RSA)
-
-### Certificate Locations
-
-Certificates are generated in a temporary directory:
-- Automatically cleaned up after test
-- Unique per test run
-- Not committed to repository
-
-## Security Considerations
-
-### Test Certificates
-
-- **Purpose**: Testing only, not for production
-- **Validity**: 365 days
-- **Security**: Self-signed, no real CA
-- **Storage**: Temporary, auto-deleted
-
-### Production TLS
-
-When implementing production TLS:
-- Use real CA-signed certificates
-- Support certificate rotation
-- Implement proper certificate validation
-- Support certificate pinning
-
-## Example Test (Current Implementation)
-
-```rust
-#[tokio::test]
-async fn test_tls_termination() -> Result<()> {
-    // Generate test certificates
-    let tls_config = TlsTestConfig::without_client_verification()?;
-    
-    // Store paths to keep them alive
-    let server_cert = tls_config.certs.server_cert_path().to_path_buf();
-    let server_key = tls_config.certs.server_key_path().to_path_buf();
-    let ca_cert = tls_config.certs.ca_cert_path().to_path_buf();
-    
-    // Start broker (plain MQTT)
-    let broker = TestBroker::start().await;
-    
-    // Start proxy with TLS termination
-    let proxy = TestProxy::with_tls(
-        broker.port(),
-        &server_cert,
-        &server_key,
-    ).await;
-    
-    // Connect client with TLS
-    let mut client = TestMqttClient::connect_tls(
-        "localhost",
-        proxy.port(),
-        "tls_client",
-        &ca_cert,
-    ).await?;
-    
-    // Test passthrough
-    client.subscribe("test/topic", rumqttc::QoS::AtMostOnce).await?;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    
-    client.publish("test/topic", "tls message", rumqttc::QoS::AtMostOnce).await?;
-    
-    let received = client.wait_for_message(Duration::from_secs(2)).await?;
-    assert_eq!(received.payload_str()?, "tls message");
-    
-    Ok(())
-}
-```
-
-**See `tests/integration/proxy_tls_test.rs` for all implemented TLS tests.**
-
-## Next Steps
-
-All TLS phases are complete. The remaining operational note: `test_full_tls`
-can hit port contention with mosquitto when the full suite runs together and
-is reliable when run individually.
-
-## References
-
-- [Design Whitepaper](../developer/MQTT_DEBUG_PROXY_WHITEPAPER.md)
-- [TLS tests](../../tests/integration/proxy_tls_test.rs)
+- [CLI Flags Reference](../user/CLI_FLAGS.md#tls)
+- [Security Architecture](../SECURITY_REVIEW.md)
+- [Architecture](../developer/ARCHITECTURE.md)

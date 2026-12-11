@@ -445,12 +445,12 @@ MIT OR Apache-2.0, at your option. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-A
 
 ## Documentation
 
-- **[CLI Flags Reference](docs/user/CLI_FLAGS.md)** — All command-line flags
+- **[Architecture](docs/developer/ARCHITECTURE.md)** — Hot path, concurrency model, and module layout
+- **[CLI Flags Reference](docs/user/CLI_FLAGS.md)** — All command-line flags and YAML options
 - **[HTTP API Reference](docs/user/HTTP_API.md)** — Full REST API documentation
-- **[Recording Sessions](docs/user/SESSIONS.md)** — Session-based event grouping
-- **[Docker Deployment](docs/guides/DOCKER_DEPLOYMENT.md)**
-- **[TLS Testing](docs/guides/TLS_TESTING.md)**
-- **[WebSocket Capture Client](docs/guides/WEBSOCKET_CAPTURE_CLIENT.md)**
-- **[Security Review](docs/SECURITY_REVIEW.md)**
-- **[Performance Benchmarking](docs/internal/PERFORMANCE_BENCHMARKING.md)**
-- **[Design Whitepaper](docs/developer/MQTT_DEBUG_PROXY_WHITEPAPER.md)**
+- **[Recording Sessions](docs/user/SESSIONS.md)** — Session-based event grouping and exports
+- **[TLS Configuration & Testing](docs/guides/TLS_TESTING.md)** — TLS termination, upstream TLS, mTLS, and test certs
+- **[Docker & Kubernetes Deployment](docs/guides/DOCKER_DEPLOYMENT.md)** — Docker Compose, container build, and Helm chart
+- **[WebSocket Capture Client](docs/guides/WEBSOCKET_CAPTURE_CLIENT.md)** — Live WebSocket event stream client
+- **[Performance Benchmarking](docs/guides/BENCHMARKING.md)** — Reproducing throughput and latency benchmarks
+- **[Security Architecture](docs/SECURITY_REVIEW.md)** — TLS, auth, sanitization, and operational security
