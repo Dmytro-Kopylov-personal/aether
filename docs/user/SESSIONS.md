@@ -14,9 +14,7 @@ Both `--http-port` and `--sqlite-enabled` must be set. Without these, the sessio
 
 ## Lifecycle
 
-```
-Create → Start → [events captured] → Stop → Export/Delete
-```
+![Aether Recording Session Lifecycle](../diagrams/session-workflow.svg)
 
 1. **Create** — Name the session, optionally add a description and tags.
 2. **Start** — Begins recording. All events flowing through the proxy get `session_id = <id>`.

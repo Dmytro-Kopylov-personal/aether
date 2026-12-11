@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 656" width="1120" height="656" role="img" aria-label="Aether MQTT Capture Proxy Architecture">
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; }
+      .title { font-size: 13px; font-weight: 700; letter-spacing: 1.6px; fill: #00d9c8; }
+      .section { font-size: 10.5px; font-weight: 700; letter-spacing: 1.3px; fill: #64748b; }
+      .card-title { font-size: 13.5px; font-weight: 600; fill: #f1f5f9; }
+      .card-sub { font-size: 11px; fill: #94a3b8; }
+      .pill-text { font-size: 10px; font-weight: 600; }
+      .legend-text { font-size: 11px; fill: #94a3b8; }
+    </style>
+
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.8" fill="#1e293b" opacity="0.65"/>
+    </pattern>
+
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#00d9c8"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#818cf8"/>
+    </marker>
+    <marker id="arrow-sky" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+
+    <linearGradient id="wire-banner" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00d9c8" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#00d9c8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#00d9c8" stop-opacity="0.14"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="0.5" y="0.5" width="1119" height="655" rx="14" fill="#0b0e17" stroke="#1e293b"/>
+  <rect x="1" y="1" width="1118" height="654" rx="14" fill="url(#grid)"/>
+
+  <!-- Top Header & Legend -->
+  <g transform="translate(26, 20)">
+    <polygon points="8,1 15,5 15,13 8,17 1,13 1,5" fill="none" stroke="#00d9c8" stroke-width="1.8"/>
+    <circle cx="8" cy="9" r="2.2" fill="#00d9c8"/>
+    <text x="26" y="13.5" class="sans title">AETHER ARCHITECTURE</text>
+  </g>
+
+  <g transform="translate(534, 24)">
+    <line x1="0" y1="6" x2="26" y2="6" stroke="#00d9c8" stroke-width="2.5" marker-end="url(#arrow-cyan)"/>
+    <text x="34" y="10" class="sans legend-text">Binary wire path (zero re-encode)</text>
+
+    <line x1="238" y1="6" x2="264" y2="6" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow-teal)"/>
+    <text x="272" y="10" class="sans legend-text">Non-blocking tap</text>
+
+    <rect x="388" y="-1" width="18" height="13" rx="3" fill="#1c1917" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="3 2"/>
+    <text x="414" y="10" class="sans legend-text">Optional module</text>
+  </g>
+
+  <line x1="24" y1="50" x2="1096" y2="50" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Main AETHER PROXY Enclosure -->
+  <rect x="218" y="64" width="684" height="456" rx="12" fill="#0f1422" stroke="#24304d" stroke-width="1.2"/>
+  <text x="236" y="85" class="sans section">AETHER PROXY</text>
+
+  <!-- Zero-copy wire path badge -->
+  <rect x="424" y="70" width="396" height="22" rx="11" fill="url(#wire-banner)" stroke="#00d9c8" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="622" y="84.5" text-anchor="middle" class="mono pill-text" fill="#5eead4">ZERO-COPY BINARY WIRE PATH  ·  ANY PAYLOAD FORMAT</text>
+
+  <!-- External Left: MQTT Clients -->
+  <g transform="translate(24, 106)">
+    <rect width="160" height="88" rx="10" fill="#141a2b" stroke="#2a3654" stroke-width="1.2"/>
+    <rect x="0" y="0" width="160" height="3" rx="1.5" fill="#38bdf8"/>
+    <text x="80" y="29" text-anchor="middle" class="sans card-title">MQTT Clients</text>
+    <text x="80" y="48" text-anchor="middle" class="sans card-sub">Devices · Gateways · Apps</text>
+    <rect x="18" y="59" width="124" height="20" rx="5" fill="#0b1220" stroke="#1e293b"/>
+    <text x="80" y="72.5" text-anchor="middle" class="mono pill-text" fill="#7dd3fc">MQTT 3.1.1 &amp; 5.0</text>
+  </g>
+
+  <!-- Proxy Box 1: TCP/TLS Listener -->
+  <g transform="translate(238, 106)">
+    <rect width="186" height="88" rx="10" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="0" y="0" width="186" height="3.5" rx="1.5" fill="#00d9c8"/>
+    <text x="93" y="29" text-anchor="middle" class="sans card-title">TCP / TLS Listener</text>
+    <text x="93" y="48" text-anchor="middle" class="mono card-sub">:1883 · rustls 0.23</text>
+    <rect x="20" y="59" width="146" height="20" rx="5" fill="#0b1524" stroke="#164e63"/>
+    <text x="93" y="72.5" text-anchor="middle" class="mono pill-text" fill="#5eead4">semaphore conn limit</text>
+  </g>
+
+  <!-- Proxy Box 2: Connection Handler -->
+  <g transform="translate(464, 106)">
+    <rect width="192" height="88" rx="10" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="0" y="0" width="192" height="3.5" rx="1.5" fill="#00d9c8"/>
+    <text x="96" y="29" text-anchor="middle" class="sans card-title">Connection Handler</text>
+    <text x="96" y="48" text-anchor="middle" class="sans card-sub">1 reader + 1 writer task / client</text>
+    <rect x="16" y="59" width="160" height="20" rx="5" fill="#0b1524" stroke="#164e63"/>
+    <text x="96" y="72.5" text-anchor="middle" class="mono pill-text" fill="#5eead4">borrowed topic / payload</text>
+  </g>
+
+  <!-- Proxy Box 3: Packet Forwarder -->
+  <g transform="translate(696, 106)">
+    <rect width="186" height="88" rx="10" fill="#141c2f" stroke="#00d9c8" stroke-opacity="0.55" stroke-width="1.3"/>
+    <rect x="0" y="0" width="186" height="3.5" rx="1.5" fill="#00d9c8"/>
+    <text x="93" y="29" text-anchor="middle" class="sans card-title">Packet Forwarder</text>
+    <text x="93" y="48" text-anchor="middle" class="mono card-sub">send_raw() · no re-encode</text>
+    <rect x="18" y="59" width="150" height="20" rx="5" fill="#0b1524" stroke="#164e63"/>
+    <text x="93" y="72.5" text-anchor="middle" class="mono pill-text" fill="#5eead4">raw bytes · batched I/O</text>
+  </g>
+
+  <!-- External Right: Backend Broker -->
+  <g transform="translate(936, 106)">
+    <rect width="160" height="88" rx="10" fill="#141a2b" stroke="#2a3654" stroke-width="1.2"/>
+    <rect x="0" y="0" width="160" height="3" rx="1.5" fill="#22c55e"/>
+    <text x="80" y="29" text-anchor="middle" class="sans card-title">Any MQTT Broker</text>
+    <text x="80" y="48" text-anchor="middle" class="sans card-sub">Mosquitto · EMQX · HiveMQ</text>
+    <rect x="9" y="59" width="142" height="20" rx="5" fill="#0b1220" stroke="#1e293b"/>
+    <text x="80" y="72.5" text-anchor="middle" class="mono pill-text" fill="#86efac">:1884 · TLS &amp; failover</text>
+  </g>
+
+  <!-- Primary Binary Wire Arrows -->
+  <line x1="184" y1="150" x2="235" y2="150" stroke="#00d9c8" stroke-width="2.6" marker-end="url(#arrow-cyan)"/>
+  <line x1="424" y1="150" x2="461" y2="150" stroke="#00d9c8" stroke-width="2.6" marker-end="url(#arrow-cyan)"/>
+  <line x1="656" y1="150" x2="693" y2="150" stroke="#00d9c8" stroke-width="2.6" marker-end="url(#arrow-cyan)"/>
+  <line x1="882" y1="150" x2="933" y2="150" stroke="#00d9c8" stroke-width="2.6" marker-end="url(#arrow-cyan)"/>
+
+  <!-- Zone 2: Capture Pipeline Container (split happens cleanly BELOW the header label) -->
+  <rect x="238" y="226" width="644" height="134" rx="10" fill="#111829" stroke="#1e3448" stroke-width="1" stroke-dasharray="5 3"/>
+  <text x="254" y="244" class="sans section">CAPTURE PIPELINE · --enable-events</text>
+
+  <!-- Single clean tap stem straight down from Connection Handler into Capture Pipeline -->
+  <line x1="560" y1="194" x2="560" y2="258" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <!-- Tap badge straddling the gap between wire path & capture pipeline -->
+  <rect x="444" y="201" width="232" height="19" rx="9.5" fill="#0b1524" stroke="#164e63"/>
+  <text x="560" y="214" text-anchor="middle" class="mono pill-text" fill="#2dd4bf">PASSIVE TAP · NEVER BLOCKS WIRE</text>
+
+  <!-- Internal split at y=258 (well below the CAPTURE PIPELINE label at y=244) -->
+  <path d="M 560 258 L 348 258 L 348 270" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrow-teal)"/>
+  <path d="M 560 258 L 774 258 L 774 270" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-amber)"/>
+
+  <!-- Capture Box 1: Event Emitter -->
+  <g transform="translate(254, 274)">
+    <rect width="188" height="74" rx="8" fill="#151f33" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="94" y="24" text-anchor="middle" class="sans card-title">Event Emitter</text>
+    <text x="94" y="42" text-anchor="middle" class="mono card-sub">ArcSwap session (~1 ns)</text>
+    <text x="94" y="59" text-anchor="middle" class="sans card-sub">UTF-8 text or base64 binary</text>
+  </g>
+
+  <!-- Capture Box 2: Bounded mpsc Queue -->
+  <g transform="translate(472, 274)">
+    <rect width="176" height="74" rx="8" fill="#151f33" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="1.2"/>
+    <text x="88" y="24" text-anchor="middle" class="sans card-title">Bounded mpsc Queue</text>
+    <text x="88" y="42" text-anchor="middle" class="mono card-sub">lock-free channel</text>
+    <text x="88" y="59" text-anchor="middle" class="sans card-sub">topic filter · async fan-out</text>
+  </g>
+
+  <!-- Capture Box 3: Optional Schema Validator -->
+  <g transform="translate(680, 274)">
+    <rect width="188" height="74" rx="8" fill="#1a1714" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <text x="94" y="23" text-anchor="middle" class="sans card-title">Schema Validator</text>
+    <text x="94" y="41" text-anchor="middle" class="mono pill-text" fill="#fbbf24">OPTIONAL · --schema-dir</text>
+    <text x="94" y="58" text-anchor="middle" class="sans card-sub">JSON payloads only · passive</text>
+  </g>
+
+  <!-- Capture Internal Arrows -->
+  <line x1="442" y1="311" x2="469" y2="311" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <line x1="680" y1="311" x2="651" y2="311" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrow-amber)"/>
+
+  <!-- Zone 3: Event Transports Container (fan-out bus sits cleanly BELOW header label) -->
+  <rect x="238" y="382" width="644" height="122" rx="10" fill="#111829" stroke="#252f4a" stroke-width="1"/>
+  <text x="254" y="400" class="sans section">EVENT TRANSPORTS</text>
+
+  <!-- Fan-out stem from Queue straight down to y=408 (below EVENT TRANSPORTS label at y=400) -->
+  <line x1="560" y1="348" x2="560" y2="418" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <path d="M 560 408 L 350 408 L 350 418" fill="none" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+  <path d="M 560 408 L 770 408 L 770 418" fill="none" stroke="#2dd4bf" stroke-width="1.8" marker-end="url(#arrow-teal)"/>
+
+  <!-- Transport 1: SQLite -->
+  <g transform="translate(254, 422)">
+    <rect width="192" height="68" rx="8" fill="#161d33" stroke="#818cf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="96" y="25" text-anchor="middle" class="sans card-title">SQLite Store</text>
+    <text x="96" y="43" text-anchor="middle" class="mono card-sub">batch writer · WAL · FTS</text>
+    <text x="96" y="58" text-anchor="middle" class="sans card-sub">retention &amp; sessions</text>
+  </g>
+
+  <!-- Transport 2: WebSocket -->
+  <g transform="translate(464, 422)">
+    <rect width="192" height="68" rx="8" fill="#161d33" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="96" y="25" text-anchor="middle" class="sans card-title">WebSocket Stream</text>
+    <text x="96" y="43" text-anchor="middle" class="mono card-sub">--events-websocket-enabled</text>
+    <text x="96" y="58" text-anchor="middle" class="sans card-sub">live JSON broadcast</text>
+  </g>
+
+  <!-- Transport 3: JSONL File -->
+  <g transform="translate(674, 422)">
+    <rect width="194" height="68" rx="8" fill="#161d33" stroke="#34d399" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="97" y="25" text-anchor="middle" class="sans card-title">JSONL File</text>
+    <text x="97" y="43" text-anchor="middle" class="mono card-sub">--events-file &lt;path&gt;</text>
+    <text x="97" y="58" text-anchor="middle" class="sans card-sub">append-only archive</text>
+  </g>
+
+  <!-- Zone 4: Supporting Services Row (Bottom) -->
+  <!-- Connectors from Proxy/Transports down to Supporting Services -->
+  <path d="M 218 456 L 130 456 L 130 550" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrow-slate)"/>
+  <line x1="350" y1="490" x2="350" y2="550" stroke="#818cf8" stroke-width="1.8" marker-end="url(#arrow-violet)"/>
+  <line x1="520" y1="490" x2="520" y2="550" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrow-sky)"/>
+  <line x1="584" y1="592" x2="612" y2="592" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow-slate)"/>
+  <path d="M 556 554 L 556 536 L 976 536 L 976 550" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-slate)"/>
+
+  <!-- Supporting 1: Prometheus & Alerts -->
+  <g transform="translate(24, 554)">
+    <rect width="214" height="76" rx="9" fill="#141a2b" stroke="#2a3654" stroke-width="1.2"/>
+    <text x="107" y="26" text-anchor="middle" class="sans card-title">Prometheus &amp; Alerts</text>
+    <text x="107" y="45" text-anchor="middle" class="mono card-sub">--metrics-port · webhooks</text>
+    <text x="107" y="62" text-anchor="middle" class="sans card-sub">metrics &amp; disconnect alerts</text>
+  </g>
+
+  <!-- Supporting 2: HTTP API + Waterfall UI -->
+  <g transform="translate(260, 554)">
+    <rect width="324" height="76" rx="9" fill="#151d34" stroke="#818cf8" stroke-opacity="0.7" stroke-width="1.3"/>
+    <rect x="0" y="0" width="324" height="3" rx="1.5" fill="#818cf8"/>
+    <text x="162" y="26" text-anchor="middle" class="sans card-title">HTTP API + Waterfall UI</text>
+    <text x="162" y="45" text-anchor="middle" class="mono card-sub">--http-port · embedded UI · aetherctl</text>
+    <text x="162" y="62" text-anchor="middle" class="sans card-sub">search · hex dump · sessions · JSONL / CSV / PCAP export</text>
+  </g>
+
+  <!-- Supporting 3: External Hooks -->
+  <g transform="translate(616, 554)">
+    <rect width="224" height="76" rx="9" fill="#141a2b" stroke="#2a3654" stroke-width="1.2"/>
+    <text x="112" y="26" text-anchor="middle" class="sans card-title">External Hooks</text>
+    <text x="112" y="45" text-anchor="middle" class="mono card-sub">--hooks-file · AETHER_* env</text>
+    <text x="112" y="62" text-anchor="middle" class="sans card-sub">session · alert · topic triggers</text>
+  </g>
+
+  <!-- Supporting 4: Cloud Storage -->
+  <g transform="translate(862, 554)">
+    <rect width="234" height="76" rx="9" fill="#141a2b" stroke="#2a3654" stroke-width="1.2"/>
+    <text x="117" y="26" text-anchor="middle" class="sans card-title">S3 / MinIO Export</text>
+    <text x="117" y="45" text-anchor="middle" class="mono card-sub">native SigV4 · --s3-auto-export</text>
+    <text x="117" y="62" text-anchor="middle" class="sans card-sub">automatic session archival</text>
+  </g>
+</svg>

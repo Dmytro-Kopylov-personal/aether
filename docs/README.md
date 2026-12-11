@@ -1,22 +1,20 @@
 # Aether Documentation
 
-## For Users
+## User Reference
 
-- **[CLI Flags Reference](user/CLI_FLAGS.md)** — All command-line flags with examples
-- **[HTTP API Reference](user/HTTP_API.md)** — Full REST API: events, topics, sessions, stats, search
-- **[Recording Sessions](user/SESSIONS.md)** — Session-based event grouping: create, start, stop, export
-- **[Docker Deployment](guides/DOCKER_DEPLOYMENT.md)** — Running Aether in Docker
-- **[TLS Testing](guides/TLS_TESTING.md)** — TLS configuration and certificate generation
-- **[WebSocket Capture](guides/WEBSOCKET_CAPTURE_CLIENT.md)** — Connecting to the WebSocket event stream
+- **[CLI Flags Reference](user/CLI_FLAGS.md)** — All command-line flags and YAML configuration options
+- **[HTTP API Reference](user/HTTP_API.md)** — REST API for events, search, topics, connections, stats, and sessions
+- **[Recording Sessions](user/SESSIONS.md)** — Named recordings, lifecycle workflow, and JSONL/CSV/PCAP export
 
-## For Developers
+## Guides
 
-- **[Design Whitepaper](developer/MQTT_DEBUG_PROXY_WHITEPAPER.md)** — Architecture philosophy and design rationale
-- **[Performance Benchmarking](internal/PERFORMANCE_BENCHMARKING.md)** — How to run benchmarks
-- **[Optimization History](internal/OPTIMIZATION_HISTORY.md)** — Performance improvement journey
-- **[MQTT 5.0 Implementation Plan](developer/MQTT5_IMPLEMENTATION_PLAN.md)** — Historical design notes; MQTT 5.0 support is implemented
+- **[TLS Configuration & Testing](guides/TLS_TESTING.md)** — TLS termination, upstream TLS, end-to-end TLS, mTLS, and certificate generation
+- **[Docker & Kubernetes Deployment](guides/DOCKER_DEPLOYMENT.md)** — Docker Compose stack, container build, Helm chart, and Prometheus scraping
+- **[WebSocket Capture Client](guides/WEBSOCKET_CAPTURE_CLIENT.md)** — Consuming the live WebSocket event stream
+- **[Performance Benchmarking](guides/BENCHMARKING.md)** — Running throughput, latency, and WebSocket overhead benchmarks
 
-## Meta
+## Architecture & Security
 
-- **[Security Review](SECURITY_REVIEW.md)** — Security posture and recommendations
-- **[Benchmark Results](BENCHMARK_BLOG_POST.md)** — Historical benchmark write-up; current numbers in the [main README](../README.md#performance)
+- **[Architecture](developer/ARCHITECTURE.md)** — Hot path, concurrency model, framing, capture pipeline, and module layout
+- **[Security Architecture & Controls](SECURITY_REVIEW.md)** — TLS, authentication, input sanitization, fuzzing, and operational guidance
+- **[Main README](../README.md)** — Quick start, feature overview, and comparison

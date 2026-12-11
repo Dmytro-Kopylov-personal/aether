@@ -9,10 +9,7 @@ ignore = [
     "RUSTSEC-2026-0098",
     "RUSTSEC-2026-0099",
     "RUSTSEC-2026-0104",
-    # quinn-proto 0.11.14: an optional dependency of reqwest's `http3` feature,
-    # which is not enabled in any build (cargo tree shows no quinn in the graph).
-    # Present in Cargo.lock v4 only as an unresolved optional dependency.
-    "RUSTSEC-2026-0185",
+    "RUSTSEC-2026-0382",
     # rustls-pemfile 2.2.0: unmaintained. Only in the graph via rumqttc 0.25.1
     # (dev-dependency of the test suite); aether's own PEM parsing migrated to
     # rustls-pki-types. Not linked into shipped binaries.

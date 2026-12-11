@@ -23,6 +23,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y mosquitto
+          sudo systemctl stop mosquitto || true
+          # Ubuntu's default mosquitto AppArmor profile blocks reading temporary
+          # TLS config files generated under /tmp during integration tests.
+          for profile in /etc/apparmor.d/usr.sbin.mosquitto /etc/apparmor.d/mosquitto; do
+            if [ -f "$profile" ]; then
+              sudo apparmor_parser -R "$profile" || true
+            fi
+          done
 
       - name: Run cargo check
         run: cargo check --workspace

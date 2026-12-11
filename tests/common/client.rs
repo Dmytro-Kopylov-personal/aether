@@ -177,9 +177,13 @@ impl TestMqttClient {
             root_store.add(cert)?;
         }
 
-        let client_config = ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_no_client_auth();
+        let client_config = ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .context("Failed to configure TLS protocol versions")?
+        .with_root_certificates(root_store)
+        .with_no_client_auth();
 
         // Create MQTT options
         let mut mqttoptions = MqttOptions::new(client_id, host, port);
@@ -314,10 +318,14 @@ impl TestMqttClient {
             client_keys[0].clone_key().into()
         };
 
-        let client_config = ClientConfig::builder()
-            .with_root_certificates(root_store)
-            .with_client_auth_cert(client_cert_chain, client_key)
-            .context("Failed to build client config with client certificate")?;
+        let client_config = ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .context("Failed to configure TLS protocol versions")?
+        .with_root_certificates(root_store)
+        .with_client_auth_cert(client_cert_chain, client_key)
+        .context("Failed to build client config with client certificate")?;
 
         // Create MQTT options
         let mut mqttoptions = MqttOptions::new(client_id, host, port);

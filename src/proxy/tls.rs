@@ -61,6 +61,7 @@ pub fn load_tls_server_config(
     };
 
     // Build server config
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let server_config = if client_verification {
         if let Some(ca_path) = ca_path {
             let ca_bytes = std::fs::read(ca_path)
@@ -78,21 +79,31 @@ pub fn load_tls_server_config(
                 root_store.add(cert)?;
             }
 
-            let client_verifier = WebPkiClientVerifier::builder(Arc::new(root_store)).build()?;
+            let client_verifier = WebPkiClientVerifier::builder_with_provider(
+                Arc::new(root_store),
+                Arc::clone(&provider),
+            )
+            .build()?;
 
-            ServerConfig::builder()
+            ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .context("Failed to configure TLS protocol versions")?
                 .with_client_cert_verifier(client_verifier)
                 .with_single_cert(cert_chain, key)
                 .context("Failed to build server config with client auth")?
         } else {
             warn!("Client verification enabled but no CA path provided, using no client auth");
-            ServerConfig::builder()
+            ServerConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .context("Failed to configure TLS protocol versions")?
                 .with_no_client_auth()
                 .with_single_cert(cert_chain, key)
                 .context("Failed to build server config")?
         }
     } else {
-        ServerConfig::builder()
+        ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .context("Failed to configure TLS protocol versions")?
             .with_no_client_auth()
             .with_single_cert(cert_chain, key)
             .context("Failed to build server config")?
@@ -103,9 +114,12 @@ pub fn load_tls_server_config(
 
 /// Load TLS client configuration for upstream connections
 pub fn load_tls_client_config(ca_path: Option<&Path>, insecure: bool) -> Result<Arc<ClientConfig>> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     if insecure {
         warn!("TLS insecure mode enabled — server certificate verification is DISABLED");
-        let config = ClientConfig::builder()
+        let config = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .context("Failed to configure TLS protocol versions")?
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(NoServerVerification))
             .with_no_client_auth();
@@ -130,7 +144,9 @@ pub fn load_tls_client_config(ca_path: Option<&Path>, insecure: bool) -> Result<
         root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
 
-    let client_config = ClientConfig::builder()
+    let client_config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .context("Failed to configure TLS protocol versions")?
         .with_root_certificates(root_store)
         .with_no_client_auth();
 
