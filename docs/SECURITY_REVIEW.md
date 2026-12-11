@@ -69,7 +69,7 @@ error handling, dependency security, and operational security.
 |-------|---------|---------|-------|
 | `rustls` | 0.23 | TLS | aws-lc-rs provider, current release line |
 | `tokio-rustls` | 0.26 | Async TLS | |
-| `rusqlite` | 0.31 | SQLite | bundled libsqlite3 |
+| `rusqlite` | 0.43 | SQLite | bundled libsqlite3 |
 | `axum` | 0.7 | HTTP server | |
 | `tokio-tungstenite` | 0.24 | WebSocket | |
 | `mqttbytes` | 0.6 | MQTT parsing | |
