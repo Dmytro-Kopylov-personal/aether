@@ -23,10 +23,12 @@ services:
       --backend-host mosquitto
       --backend-port 1884
       --metrics-port 9090
+      --metrics-bind 0.0.0.0
       --sqlite-enabled
       --sqlite-path /data/aether.db
       --sqlite-retention-days 7
       --http-port 8080
+      --http-bind 0.0.0.0
       --http-ui-dir /app/ui
       --enable-events
     depends_on:

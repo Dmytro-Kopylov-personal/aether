@@ -164,6 +164,9 @@ Default retention days for topics not covered by any `--retention-rules` entry.
 ### `--http-port <PORT>`
 Start HTTP API server and serve the UI. Requires `--sqlite-enabled`.
 
+### `--http-bind <ADDR>`
+Bind address for the HTTP API and UI server. **Default:** `127.0.0.1` (set `0.0.0.0` for Docker/LAN exposure).
+
 ### `--http-ui-dir <PATH>`
 Directory containing custom static UI files. **Default:** embedded UI compiled into the binary.
 
@@ -231,8 +234,8 @@ Automatically upload session exports to S3 when a session is exported.
 ## Alerting
 
 ### `--alert-webhook-url <URL>`
-HTTP webhook URL for critical alerts (broker disconnect, reconnect failure, TLS errors).
-Supports `http://host:port/path` format. Alerts are sent as fire-and-forget JSON POST requests.
+HTTP or HTTPS webhook URL for critical alerts (broker disconnect, reconnect failure, TLS errors).
+Alerts are sent as rate-limited, fire-and-forget JSON POST requests with a 5 s timeout.
 
 ## TLS
 
@@ -272,6 +275,9 @@ Disable per-connection stats for maximum throughput.
 
 ### `--metrics-port <PORT>`
 Expose Prometheus `/metrics` endpoint.
+
+### `--metrics-bind <ADDR>`
+Bind address for the Prometheus metrics server. **Default:** `127.0.0.1` (set `0.0.0.0` for Docker/Kubernetes scraping).
 
 ### `--log-format <format>`
 Log format: `text` or `json`. **Default:** `text`

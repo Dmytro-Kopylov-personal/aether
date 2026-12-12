@@ -81,7 +81,17 @@ impl S3Storage {
         secret_key: String,
         region: String,
     ) -> Result<Self, String> {
+        if bucket.is_empty()
+            || bucket.contains('/')
+            || bucket.contains('\\')
+            || bucket.contains("..")
+            || bucket.chars().any(char::is_whitespace)
+        {
+            return Err(format!("Invalid S3 bucket name: '{}'", bucket));
+        }
         let client = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(60))
             .build()
             .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
         Ok(Self {
@@ -335,5 +345,19 @@ mod tests {
         // 2025-06-15 = 20254 days since 1970-01-01
         let (y, m, d) = days_to_date(20254);
         assert_eq!((y, m, d), (2025, 6, 15));
+    }
+
+    #[test]
+    fn test_s3_rejects_invalid_bucket_names() {
+        for bad in ["", "../escape", "bucket/sub", "has space", "a\\b"] {
+            let res = S3Storage::new(
+                "https://s3.amazonaws.com".into(),
+                bad.into(),
+                "ak".into(),
+                "sk".into(),
+                "us-east-1".into(),
+            );
+            assert!(res.is_err(), "expected bucket '{}' to be rejected", bad);
+        }
     }
 }

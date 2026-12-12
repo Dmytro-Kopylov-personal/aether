@@ -13,7 +13,11 @@ use axum::{
 };
 use serde::Deserialize;
 use std::sync::Arc;
+use tokio::sync::Semaphore;
 use tower_http::services::ServeDir;
+
+/// Maximum concurrent background cloud export uploads.
+const MAX_CONCURRENT_CLOUD_UPLOADS: usize = 4;
 
 // ── State ────────────────────────────────────────────────────────────────────
 
@@ -23,7 +27,37 @@ struct AppState {
     session_manager: Option<Arc<SessionManager>>,
     api_key: Option<String>,
     cloud_storage: Option<Arc<dyn CloudStorage>>,
+    cloud_upload_sem: Arc<Semaphore>,
     hook_runner: Option<Arc<HookRunner>>,
+}
+
+// ── Security headers middleware ──────────────────────────────────────────────
+
+async fn security_headers_middleware(
+    request: axum::http::Request<axum::body::Body>,
+    next: middleware::Next,
+) -> axum::response::Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        header::HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::X_FRAME_OPTIONS,
+        header::HeaderValue::from_static("DENY"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        header::HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        header::HeaderValue::from_static(
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        ),
+    );
+    response
 }
 
 // ── Auth middleware ──────────────────────────────────────────────────────────
@@ -349,28 +383,39 @@ async fn export_session(
 
     if as_pcap {
         let pcap_bytes = crate::storage::events_to_pcap(&events);
-        // Background upload to cloud storage
+        // Bounded background upload to cloud storage
         if let Some(ref cs) = state.cloud_storage {
-            let cs = cs.clone();
-            let key = format!("sessions/{}/export.pcap", id);
-            let data = pcap_bytes.clone();
-            let content_type = "application/vnd.tcpdump.pcap".to_string();
-            tokio::spawn(async move {
-                if let Err(e) = cs.upload(&key, data, &content_type).await {
-                    tracing::warn!(error = %e, key = %key, "Cloud upload failed");
-                } else {
-                    tracing::info!(key = %key, "Exported to cloud storage");
+            match state.cloud_upload_sem.clone().try_acquire_owned() {
+                Ok(permit) => {
+                    let cs = cs.clone();
+                    let key = format!("sessions/{}/export.pcap", id);
+                    let data = pcap_bytes.clone();
+                    let content_type = "application/vnd.tcpdump.pcap".to_string();
+                    tokio::spawn(async move {
+                        let _permit = permit;
+                        if let Err(e) = cs.upload(&key, data, &content_type).await {
+                            tracing::warn!(error = %e, key = %key, "Cloud upload failed");
+                        } else {
+                            tracing::info!(key = %key, "Exported to cloud storage");
+                        }
+                    });
                 }
-            });
+                Err(_) => {
+                    tracing::warn!(
+                        session_id = id,
+                        "Cloud upload concurrency limit reached, skipping auto-upload"
+                    );
+                }
+            }
         }
-        return Ok(axum::response::Response::builder()
+        return axum::response::Response::builder()
             .header("Content-Type", "application/vnd.tcpdump.pcap")
             .header(
                 "Content-Disposition",
                 format!("attachment; filename=\"{}\"", filename),
             )
             .body(axum::body::Body::from(pcap_bytes))
-            .unwrap());
+            .map_err(|e| ApiError::Internal(e.to_string()));
     }
 
     let (body, content_type) = if as_csv {
@@ -387,29 +432,40 @@ async fn export_session(
 
     let ext = if as_csv { "csv" } else { "jsonl" };
 
-    // Background upload to cloud storage
+    // Bounded background upload to cloud storage
     if let Some(ref cs) = state.cloud_storage {
-        let cs = cs.clone();
-        let key = format!("sessions/{}/export.{}", id, ext);
-        let data = body.clone().into_bytes();
-        let ct = content_type.to_string();
-        tokio::spawn(async move {
-            if let Err(e) = cs.upload(&key, data, &ct).await {
-                tracing::warn!(error = %e, key = %key, "Cloud upload failed");
-            } else {
-                tracing::info!(key = %key, "Exported to cloud storage");
+        match state.cloud_upload_sem.clone().try_acquire_owned() {
+            Ok(permit) => {
+                let cs = cs.clone();
+                let key = format!("sessions/{}/export.{}", id, ext);
+                let data = body.clone().into_bytes();
+                let ct = content_type.to_string();
+                tokio::spawn(async move {
+                    let _permit = permit;
+                    if let Err(e) = cs.upload(&key, data, &ct).await {
+                        tracing::warn!(error = %e, key = %key, "Cloud upload failed");
+                    } else {
+                        tracing::info!(key = %key, "Exported to cloud storage");
+                    }
+                });
             }
-        });
+            Err(_) => {
+                tracing::warn!(
+                    session_id = id,
+                    "Cloud upload concurrency limit reached, skipping auto-upload"
+                );
+            }
+        }
     }
 
-    Ok(axum::response::Response::builder()
+    axum::response::Response::builder()
         .header("Content-Type", content_type)
         .header(
             "Content-Disposition",
             format!("attachment; filename=\"{}\"", filename),
         )
         .body(axum::body::Body::from(body))
-        .unwrap())
+        .map_err(|e| ApiError::Internal(e.to_string()))
 }
 
 fn events_to_csv(events: &[crate::storage::EventRow]) -> String {
@@ -546,7 +602,7 @@ fn build_router(state: AppState, ui_dir: Option<&str>) -> Router {
             auth_middleware,
         ));
 
-    match ui_dir {
+    let app = match ui_dir {
         Some(dir) => api_router
             .fallback_service(ServeDir::new(dir))
             .with_state(state),
@@ -556,10 +612,14 @@ fn build_router(state: AppState, ui_dir: Option<&str>) -> Router {
                 .route("/index.html", get(embedded_ui));
             api_router.merge(ui_router).with_state(state)
         }
-    }
+    };
+
+    app.layer(middleware::from_fn(security_headers_middleware))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn start_http_server(
+    bind_addr: &str,
     port: u16,
     ui_dir: Option<&str>,
     store: Arc<SqliteStore>,
@@ -573,12 +633,13 @@ pub async fn start_http_server(
         session_manager,
         api_key: api_key.map(|s| s.to_string()),
         cloud_storage,
+        cloud_upload_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_CLOUD_UPLOADS)),
         hook_runner,
     };
 
     let app = build_router(state, ui_dir);
 
-    let addr = format!("0.0.0.0:{}", port);
+    let addr = format!("{}:{}", bind_addr, port);
     tracing::info!(
         addr = %addr,
         ui_source = ui_dir.unwrap_or("embedded"),
@@ -610,6 +671,7 @@ mod tests {
             session_manager: None,
             api_key: api_key.map(|s| s.to_string()),
             cloud_storage: None,
+            cloud_upload_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_CLOUD_UPLOADS)),
             hook_runner: None,
         };
         let app = build_router(state, ui_dir);
@@ -640,6 +702,15 @@ mod tests {
                 .to_str()
                 .unwrap();
             assert!(content_type.starts_with("text/html"));
+            assert_eq!(
+                resp.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+                "nosniff"
+            );
+            assert_eq!(resp.headers().get(header::X_FRAME_OPTIONS).unwrap(), "DENY");
+            assert!(resp
+                .headers()
+                .get(header::CONTENT_SECURITY_POLICY)
+                .is_some());
             let body = resp.text().await.unwrap();
             assert!(body.contains("<!DOCTYPE html>"));
         }

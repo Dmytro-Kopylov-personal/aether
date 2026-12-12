@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
 
@@ -104,6 +104,9 @@ struct Args {
     /// Port for the Prometheus metrics endpoint (/metrics)
     #[arg(long)]
     metrics_port: Option<u16>,
+    /// Bind address for the Prometheus metrics server (default: 127.0.0.1)
+    #[arg(long)]
+    metrics_bind: Option<String>,
     /// Store captured events in SQLite
     #[arg(long)]
     sqlite_enabled: bool,
@@ -116,6 +119,9 @@ struct Args {
     /// Port for the HTTP API and web UI
     #[arg(long)]
     http_port: Option<u16>,
+    /// Bind address for the HTTP API and web UI server (default: 127.0.0.1)
+    #[arg(long)]
+    http_bind: Option<String>,
     /// Directory containing custom web UI files (defaults to embedded UI)
     #[arg(long)]
     http_ui_dir: Option<String>,
@@ -248,6 +254,9 @@ async fn main() -> Result<()> {
     if let Some(port) = args.metrics_port {
         config.metrics_port = Some(port);
     }
+    if let Some(bind) = args.metrics_bind {
+        config.metrics_bind = bind;
+    }
     if args.sqlite_enabled {
         config.sqlite_enabled = true;
     }
@@ -259,6 +268,9 @@ async fn main() -> Result<()> {
     }
     if let Some(port) = args.http_port {
         config.http_port = Some(port);
+    }
+    if let Some(bind) = args.http_bind {
+        config.http_bind = bind;
     }
     if let Some(dir) = args.http_ui_dir {
         config.http_ui_dir = Some(dir);
@@ -324,14 +336,15 @@ async fn main() -> Result<()> {
     if let Some(ref path) = args.hooks_file {
         config.hooks_file = Some(path.clone());
     }
-    // Resolve API key from file if specified, otherwise use inline value
+    // Resolve API key from file if specified (fail closed if unreadable or empty)
     if let Some(ref path) = config.api_key_file {
-        if let Ok(key) = std::fs::read_to_string(path) {
-            let key = key.trim().to_string();
-            if !key.is_empty() {
-                config.api_key = Some(key);
-            }
+        let key = std::fs::read_to_string(path)
+            .with_context(|| format!("Failed to read --api-key-file: {}", path))?;
+        let key = key.trim().to_string();
+        if key.is_empty() {
+            anyhow::bail!("--api-key-file {} is empty", path);
         }
+        config.api_key = Some(key);
     }
 
     if config.tls_enabled {
@@ -372,7 +385,7 @@ async fn main() -> Result<()> {
     );
 
     if let Some(port) = config.metrics_port {
-        metrics::start_metrics_server(port)?;
+        metrics::start_metrics_server(&config.metrics_bind, port)?;
     }
 
     proxy::start(config).await

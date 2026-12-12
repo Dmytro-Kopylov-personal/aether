@@ -7,9 +7,19 @@ use crate::alerting::Alert;
 use crate::session::Session;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
+use tokio::sync::Semaphore;
 use tracing::{info, warn};
+
+/// Maximum concurrent hook child processes to prevent fork-bomb DoS.
+const MAX_CONCURRENT_HOOKS: usize = 8;
+/// Minimum interval (ms) between consecutive `alert` hook bursts.
+const ALERT_HOOK_COOLDOWN_MS: u64 = 1_000;
+/// Maximum bytes of hook stdout/stderr logged.
+const MAX_HOOK_LOG_BYTES: usize = 4096;
 
 // ── Config ─────────────────────────────────────────────────────────────────────
 
@@ -69,6 +79,8 @@ impl HookConfig {
 
 pub struct HookRunner {
     hooks: Vec<HookConfig>,
+    concurrency_sem: Arc<Semaphore>,
+    last_alert_ms: Arc<AtomicU64>,
 }
 
 impl HookRunner {
@@ -77,12 +89,29 @@ impl HookRunner {
             hook.validate()?;
         }
         info!(count = hooks.len(), "Hook runner initialised");
-        Ok(Self { hooks })
+        Ok(Self {
+            hooks,
+            concurrency_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_HOOKS)),
+            last_alert_ms: Arc::new(AtomicU64::new(0)),
+        })
     }
 
     /// Execute all hooks matching the given trigger.
-    /// Fire-and-forget: spawns each hook command in a background task.
+    /// Fire-and-forget: spawns each hook command in a bounded background task.
     pub fn fire(&self, trigger: &str, context: HashMap<String, String>) {
+        if trigger == "alert" {
+            let now_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64;
+            let prev = self.last_alert_ms.load(Ordering::Relaxed);
+            if now_ms.saturating_sub(prev) < ALERT_HOOK_COOLDOWN_MS {
+                warn!("Alert hook rate-limited to prevent process flood");
+                return;
+            }
+            self.last_alert_ms.store(now_ms, Ordering::Relaxed);
+        }
+
         let trigger_owned = trigger.to_string();
         for hook in &self.hooks {
             if hook.trigger != trigger_owned {
@@ -97,6 +126,18 @@ impl HookRunner {
                     }
                 }
             }
+            let permit = match self.concurrency_sem.clone().try_acquire_owned() {
+                Ok(p) => p,
+                Err(_) => {
+                    warn!(
+                        hook = %hook.name,
+                        trigger = %trigger_owned,
+                        max = MAX_CONCURRENT_HOOKS,
+                        "Hook concurrency limit reached, skipping execution"
+                    );
+                    continue;
+                }
+            };
             let cmd = hook.command.clone();
             let args = hook.args.clone();
             let timeout = Duration::from_secs(hook.timeout_secs);
@@ -104,6 +145,7 @@ impl HookRunner {
             let ctx = context.clone();
             let tri = trigger_owned.clone();
             tokio::spawn(async move {
+                let _permit = permit;
                 let result = tokio::time::timeout(timeout, async {
                     let mut child = Command::new(&cmd);
                     child.args(&args);
@@ -122,15 +164,19 @@ impl HookRunner {
                                     "Hook succeeded"
                                 );
                                 if !output.stdout.is_empty() {
+                                    let slice = &output.stdout
+                                        [..output.stdout.len().min(MAX_HOOK_LOG_BYTES)];
                                     info!(
                                         hook = %hook_name,
-                                        stdout = %String::from_utf8_lossy(&output.stdout).trim(),
+                                        stdout = %String::from_utf8_lossy(slice).trim(),
                                         "Hook stdout"
                                     );
                                 }
                                 Ok(())
                             } else {
-                                let stderr = String::from_utf8_lossy(&output.stderr);
+                                let slice =
+                                    &output.stderr[..output.stderr.len().min(MAX_HOOK_LOG_BYTES)];
+                                let stderr = String::from_utf8_lossy(slice);
                                 warn!(
                                     hook = %hook_name,
                                     trigger = %tri,

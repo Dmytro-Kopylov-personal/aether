@@ -15,9 +15,23 @@ pub struct Response {
     pub body: String,
 }
 
+const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+
+fn contains_crlf(s: &str) -> bool {
+    s.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
+}
+
 impl Client {
     /// Create a client targeting `host:port` with an optional API key.
     pub fn new(host: &str, port: u16, api_key: Option<String>) -> Result<Self, String> {
+        if contains_crlf(host) {
+            return Err("Invalid host: contains CR/LF".to_string());
+        }
+        if let Some(ref key) = api_key {
+            if contains_crlf(key) {
+                return Err("Invalid API key: contains CR/LF".to_string());
+            }
+        }
         let addr = resolve_host(host, port)?;
         let host_header = if host.contains(':') {
             format!("[{}]:{}", host, port)
@@ -44,6 +58,9 @@ impl Client {
     }
 
     fn request(&self, method: &str, path: &str, body: Option<&str>) -> Result<Response, String> {
+        if contains_crlf(path) {
+            return Err("Invalid request path: contains CR/LF".to_string());
+        }
         let mut stream = TcpStream::connect_timeout(&self.addr, Duration::from_secs(5))
             .map_err(|e| format!("Connection failed: {}", e))?;
         stream.set_read_timeout(Some(Duration::from_secs(10))).ok();
@@ -95,17 +112,25 @@ impl Client {
         }
 
         let body: String = if content_length > 0 {
-            let mut buf = vec![0u8; content_length];
+            if content_length > MAX_RESPONSE_BYTES {
+                return Err(format!(
+                    "Response too large: {} bytes (max {})",
+                    content_length, MAX_RESPONSE_BYTES
+                ));
+            }
+            let mut buf = Vec::new();
             reader
-                .read_exact(&mut buf)
+                .take(content_length as u64)
+                .read_to_end(&mut buf)
                 .map_err(|e| format!("Read body failed: {}", e))?;
             String::from_utf8_lossy(&buf).to_string()
         } else {
-            let mut remaining = String::new();
+            let mut buf = Vec::new();
             reader
-                .read_to_string(&mut remaining)
+                .take(MAX_RESPONSE_BYTES as u64)
+                .read_to_end(&mut buf)
                 .map_err(|e| format!("Read body failed: {}", e))?;
-            remaining
+            String::from_utf8_lossy(&buf).to_string()
         };
 
         Ok(Response { status, body })
@@ -125,4 +150,15 @@ fn resolve_host(host: &str, port: u16) -> Result<SocketAddr, String> {
     addrs
         .next()
         .ok_or_else(|| format!("No addresses found for {}", addr_str))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rejects_crlf_in_host_and_api_key() {
+        assert!(Client::new("127.0.0.1\r\nX-Bad: 1", 8080, None).is_err());
+        assert!(Client::new("127.0.0.1", 8080, Some("key\r\nX-Injected: 1".into())).is_err());
+    }
 }

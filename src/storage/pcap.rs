@@ -35,7 +35,7 @@ pub fn events_to_pcap(events: &[EventRow]) -> Vec<u8> {
             continue;
         }
 
-        let is_inbound = ev.direction == "Inbound";
+        let is_inbound = ev.direction.eq_ignore_ascii_case("inbound");
         let (src_ip, dst_ip, src_port, dst_port, seq, ack) = if is_inbound {
             (
                 SERVER_IP,
@@ -60,17 +60,22 @@ pub fn events_to_pcap(events: &[EventRow]) -> Vec<u8> {
         let ts_sec = (ts / 1_000_000_000) as u32;
         let ts_usec = ((ts % 1_000_000_000) / 1000) as u32;
 
-        let tcp_data = build_tcp_packet(src_port, dst_port, *seq, *ack, payload_bytes);
-        let ip_data = build_ipv4_header(src_ip, dst_ip, tcp_data.len() as u16);
-        let eth_data = build_ethernet_header();
+        // Fragment large payloads at standard Ethernet TCP MSS (1460 B) so IPv4
+        // total_len (u16) never truncates or overflows.
+        const TCP_MSS: usize = 1460;
+        for chunk in payload_bytes.chunks(TCP_MSS) {
+            let tcp_data = build_tcp_packet(src_port, dst_port, *seq, *ack, chunk);
+            let ip_data = build_ipv4_header(src_ip, dst_ip, tcp_data.len() as u16);
+            let eth_data = build_ethernet_header();
 
-        let packet_len = eth_data.len() + ip_data.len() + tcp_data.len();
-        buf.extend_from_slice(&pcap_packet_header(ts_sec, ts_usec, packet_len as u32));
-        buf.extend_from_slice(&eth_data);
-        buf.extend_from_slice(&ip_data);
-        buf.extend_from_slice(&tcp_data);
+            let packet_len = eth_data.len() + ip_data.len() + tcp_data.len();
+            buf.extend_from_slice(&pcap_packet_header(ts_sec, ts_usec, packet_len as u32));
+            buf.extend_from_slice(&eth_data);
+            buf.extend_from_slice(&ip_data);
+            buf.extend_from_slice(&tcp_data);
 
-        *seq = seq.wrapping_add(payload_bytes.len() as u32);
+            *seq = seq.wrapping_add(chunk.len() as u32);
+        }
     }
 
     buf
@@ -211,5 +216,25 @@ mod tests {
         assert_eq!(dst_port, CLIENT_PORT);
         // Payload at index 94
         assert_eq!(&pcap[94..99], b"hello");
+    }
+
+    #[test]
+    fn test_large_payload_fragments_without_overflow() {
+        let ev = EventRow {
+            id: 2,
+            timestamp_ns: 1_700_000_000_000_000_000,
+            connection_id: "test".into(),
+            direction: "inbound".into(),
+            kind_type: "Mqtt".into(),
+            packet_type: Some("PUBLISH".into()),
+            topic: Some("big/topic".into()),
+            qos: Some(0),
+            payload_len: Some(100_000),
+            payload: Some("A".repeat(100_000)),
+            session_id: None,
+        };
+        let pcap = events_to_pcap(&[ev]);
+        // 100_000 bytes / 1460 MSS = 69 segments
+        assert!(pcap.len() > 100_000);
     }
 }

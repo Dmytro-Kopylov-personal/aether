@@ -36,19 +36,20 @@ pub async fn start(config: Config) -> Result<()> {
     let config = Arc::new(config);
 
     let tls_acceptor = if config.tls_enabled {
-        if let (Some(cert_path), Some(key_path)) = (&config.tls_cert_path, &config.tls_key_path) {
-            info!(port = config.proxy_port, cert = %cert_path.display(), "Aether proxy listening for TLS connections");
-            let server_config = load_tls_server_config(
-                cert_path,
-                key_path,
-                config.tls_client_verification,
-                config.tls_ca_path.as_deref(),
-            )?;
-            Some(create_tls_acceptor(server_config))
-        } else {
-            warn!("TLS enabled but certificate or key path not provided, disabling TLS");
-            None
-        }
+        let (cert_path, key_path) = match (&config.tls_cert_path, &config.tls_key_path) {
+            (Some(c), Some(k)) => (c, k),
+            _ => {
+                anyhow::bail!("TLS enabled (--tls-enabled) requires both --tls-cert and --tls-key")
+            }
+        };
+        info!(port = config.proxy_port, cert = %cert_path.display(), "Aether proxy listening for TLS connections");
+        let server_config = load_tls_server_config(
+            cert_path,
+            key_path,
+            config.tls_client_verification,
+            config.tls_ca_path.as_deref(),
+        )?;
+        Some(create_tls_acceptor(server_config))
     } else {
         info!(
             port = config.proxy_port,
@@ -225,6 +226,7 @@ pub async fn start(config: Config) -> Result<()> {
     };
     // HTTP API + UI server
     if let (Some(http_port), Some(store)) = (config.http_port, sqlite_store) {
+        let http_bind = config.http_bind.clone();
         let ui_dir = config.http_ui_dir.clone();
         let sm = session_manager.clone();
         let api_key = config.api_key.clone();
@@ -232,6 +234,7 @@ pub async fn start(config: Config) -> Result<()> {
         let hr = hook_runner.clone();
         tokio::spawn(async move {
             if let Err(e) = crate::http::start_http_server(
+                &http_bind,
                 http_port,
                 ui_dir.as_deref(),
                 store,
@@ -245,7 +248,7 @@ pub async fn start(config: Config) -> Result<()> {
                 tracing::error!(error = %e, "HTTP server error");
             }
         });
-        info!(port = http_port, "HTTP API + UI server started");
+        info!(bind = %config.http_bind, port = http_port, "HTTP API + UI server started");
     }
 
     // Schema validator (optional)
@@ -327,7 +330,11 @@ pub async fn start(config: Config) -> Result<()> {
                         let connection_id = format!("{}", addr);
                         let client_stream = if let Some(acceptor) = tls_acceptor_clone {
                             event_emitter_clone.emit(Event::new(connection_id.clone(), Direction::Inbound, EventKind::Tls(TlsEvent::new("handshake_start".to_string()))));
-                            match accept_tls(&acceptor, stream).await {
+                            let handshake_result = match timeout(Duration::from_secs(10), accept_tls(&acceptor, stream)).await {
+                                Ok(res) => res,
+                                Err(_) => Err(anyhow::anyhow!("TLS handshake timed out after 10s")),
+                            };
+                            match handshake_result {
                                 Ok(tls_stream) => {
                                     event_emitter_clone.emit(Event::new(connection_id.clone(), Direction::Inbound, EventKind::Tls(TlsEvent::new("handshake_complete".to_string()))));
                                     ClientStream::TlsServer(Box::new(tls_stream))

@@ -1,18 +1,20 @@
 //! Webhook alerting for critical proxy events.
 //!
-//! Sends fire-and-forget HTTP POST requests to a configured webhook URL.
-//! Non-blocking — alerts are sent on a spawned task so the hot path is never delayed.
-//!
-//! Supports HTTP URLs only (https:// can be proxied via local sidecar if needed).
-//! DNS hostnames and IPv6 addresses are supported.
+//! Sends fire-and-forget HTTP/HTTPS POST requests to a configured webhook URL
+//! using `reqwest` with strict timeouts, bounded concurrency, and rate limiting.
 
 use crate::hooks::HookRunner;
 use serde::Serialize;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
-use tokio::io::AsyncWriteExt;
-use tokio::net::TcpStream;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::sync::Semaphore;
 use tracing::{debug, warn};
+
+/// Maximum concurrent in-flight alert webhook requests.
+const MAX_CONCURRENT_ALERTS: usize = 4;
+/// Minimum interval (ms) between outbound webhook calls to prevent alert storms.
+const ALERT_COOLDOWN_MS: u64 = 1_000;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "alert", content = "details")]
@@ -34,7 +36,7 @@ pub enum Alert {
 }
 
 impl Alert {
-    /// Remove CR/LF characters from all string fields to prevent HTTP header injection.
+    /// Remove CR/LF characters from all string fields to prevent log/header injection.
     fn sanitize(&mut self) {
         match self {
             Alert::BrokerDisconnected { error, .. } => sanitize_str(error),
@@ -55,37 +57,40 @@ fn sanitize_str(s: &mut String) {
 
 #[derive(Clone)]
 pub struct AlertSender {
-    host: String,
-    port: u16,
-    path: String,
+    client: reqwest::Client,
+    url: String,
     hook_runner: Option<Arc<HookRunner>>,
+    concurrency_sem: Arc<Semaphore>,
+    last_sent_ms: Arc<AtomicU64>,
 }
 
 impl AlertSender {
-    /// Parse an HTTP URL like `http://localhost:9000/alerts` into an AlertSender.
-    /// Returns `None` if the URL is not HTTP or malformed.
-    /// Supports `http://host:port/path`, `http://host/path`, and `http://[ipv6]:port/path`.
+    /// Parse an HTTP or HTTPS URL like `https://alerts.example.com/hook` into an AlertSender.
+    /// Returns `None` if the URL scheme is unsupported or contains control characters.
     pub fn from_url(url: &str) -> Option<Self> {
-        let without_proto = url.strip_prefix("http://")?;
-        let (host_port, path) = without_proto.split_once('/').unwrap_or((without_proto, ""));
+        let trimmed = url.trim();
+        if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+            return None;
+        }
+        if trimmed.bytes().any(|b| b < 0x20 || b == 0x7f) {
+            return None;
+        }
+        let parsed = reqwest::Url::parse(trimmed).ok()?;
+        parsed.host_str()?;
 
-        let (host, port) = if let Some(rest) = host_port.strip_prefix('[') {
-            // IPv6 bracket notation: [::1]:8080
-            let (ipv6, port_str) = rest.split_once("]:")?;
-            let p = port_str.parse::<u16>().ok()?;
-            (ipv6.to_string(), p)
-        } else if let Some((h, p)) = host_port.rsplit_once(':') {
-            // IPv4 or hostname with port
-            (h.to_string(), p.parse::<u16>().ok()?)
-        } else {
-            (host_port.to_string(), 80)
-        };
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(5))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .ok()?;
 
         Some(Self {
-            host,
-            port,
-            path: format!("/{}", path),
+            client,
+            url: parsed.to_string(),
             hook_runner: None,
+            concurrency_sem: Arc::new(Semaphore::new(MAX_CONCURRENT_ALERTS)),
+            last_sent_ms: Arc::new(AtomicU64::new(0)),
         })
     }
 
@@ -95,68 +100,57 @@ impl AlertSender {
         self
     }
 
-    /// Fire-and-forget an alert. The HTTP POST is sent on a spawned task.
+    /// Fire-and-forget an alert. The HTTP(S) POST is rate-limited and bounded.
     pub fn send(&self, mut alert: Alert) {
         alert.sanitize();
 
-        // Fire alert hooks
+        // Fire alert hooks (internally rate-limited & bounded)
         if let Some(ref hr) = self.hook_runner {
             hr.fire_alert(&alert);
         }
 
-        let host = self.host.clone();
-        let port = self.port;
-        let path = self.path.clone();
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let prev = self.last_sent_ms.load(Ordering::Relaxed);
+        if now_ms.saturating_sub(prev) < ALERT_COOLDOWN_MS {
+            debug!("Alert webhook throttled");
+            return;
+        }
+        self.last_sent_ms.store(now_ms, Ordering::Relaxed);
+
+        let permit = match self.concurrency_sem.clone().try_acquire_owned() {
+            Ok(p) => p,
+            Err(_) => {
+                warn!("Alert webhook concurrency limit reached, dropping alert");
+                return;
+            }
+        };
+
+        let client = self.client.clone();
+        let url = self.url.clone();
         let payload = serde_json::to_string(&alert).unwrap_or_default();
 
         tokio::spawn(async move {
-            let addr_str = format!("{}:{}", host, port);
-            let addr = match tokio::net::lookup_host(&addr_str).await {
-                Ok(mut addrs) => match addrs.next() {
-                    Some(a) => a,
-                    None => {
-                        warn!(target = %addr_str, "Alert webhook DNS resolution returned no addresses");
-                        return;
-                    }
-                },
+            let _permit = permit;
+            match client
+                .post(&url)
+                .header(reqwest::header::CONTENT_TYPE, "application/json")
+                .body(payload)
+                .send()
+                .await
+            {
+                Ok(resp) if resp.status().is_success() => {
+                    debug!(status = %resp.status(), "Alert webhook sent");
+                }
+                Ok(resp) => {
+                    warn!(status = %resp.status(), "Alert webhook returned non-success status");
+                }
                 Err(e) => {
-                    warn!(error = %e, target = %addr_str, "Failed to resolve alert webhook address");
-                    return;
+                    warn!(error = %e, "Alert webhook request failed");
                 }
-            };
-
-            let stream = match tokio::time::timeout(
-                Duration::from_secs(5),
-                TcpStream::connect(addr),
-            )
-            .await
-            {
-                Ok(Ok(s)) => s,
-                Ok(Err(e)) => {
-                    warn!(error = %e, %addr, "Alert webhook connection failed");
-                    return;
-                }
-                Err(_) => {
-                    warn!(%addr, "Alert webhook connection timed out");
-                    return;
-                }
-            };
-
-            let body = format!(
-                "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                path, host, port, payload.len(), payload
-            );
-
-            let mut stream = stream;
-            if let Err(e) =
-                tokio::time::timeout(Duration::from_secs(5), stream.write_all(body.as_bytes()))
-                    .await
-            {
-                warn!(error = %e, "Alert webhook write failed");
-                return;
             }
-            let _ = stream.shutdown().await;
-            debug!("Alert webhook sent");
         });
     }
 }
@@ -165,5 +159,23 @@ impl AlertSender {
 pub fn send_alert(sender: &Option<Arc<AlertSender>>, alert: Alert) {
     if let Some(ref s) = sender {
         s.send(alert);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_from_url_accepts_http_and_https() {
+        assert!(AlertSender::from_url("http://localhost:9000/alerts").is_some());
+        assert!(AlertSender::from_url("https://alerts.example.com/hook").is_some());
+    }
+
+    #[test]
+    fn test_from_url_rejects_invalid_and_crlf() {
+        assert!(AlertSender::from_url("ftp://example.com/hook").is_none());
+        assert!(AlertSender::from_url("http://example.com/a\r\nX-Injected: 1").is_none());
+        assert!(AlertSender::from_url("not-a-url").is_none());
     }
 }

@@ -92,13 +92,9 @@ pub fn load_tls_server_config(
                 .with_single_cert(cert_chain, key)
                 .context("Failed to build server config with client auth")?
         } else {
-            warn!("Client verification enabled but no CA path provided, using no client auth");
-            ServerConfig::builder_with_provider(provider)
-                .with_safe_default_protocol_versions()
-                .context("Failed to configure TLS protocol versions")?
-                .with_no_client_auth()
-                .with_single_cert(cert_chain, key)
-                .context("Failed to build server config")?
+            return Err(anyhow::anyhow!(
+                "TLS client verification enabled (--tls-client-verification) but no CA path (--tls-ca) provided"
+            ));
         }
     } else {
         ServerConfig::builder_with_provider(provider)
