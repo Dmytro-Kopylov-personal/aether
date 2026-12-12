@@ -167,6 +167,7 @@ impl ConnectionHandler {
         // MQTT spec max is 268_435_455, but we cap at 10 MiB to prevent
         // memory-exhaustion DoS from a malicious client claiming a huge payload.
         const MAX_PACKET_BYTES: u32 = 10 * 1024 * 1024;
+        const BODY_CHUNK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
         if remaining_length > MAX_PACKET_BYTES {
             return Err(anyhow::anyhow!(
                 "Packet too large: {} bytes (max {})",
@@ -175,14 +176,21 @@ impl ConnectionHandler {
             ));
         }
 
-        if remaining_length > 0 {
-            buf.reserve(remaining_length as usize);
-            let start_len = buf.len();
-            buf.resize(start_len + remaining_length as usize, 0);
-            reader
-                .read_exact(&mut buf[start_len..])
+        // Read body incrementally in bounded chunks so a 5-byte header claiming
+        // 10 MiB cannot pre-allocate 10 MiB before any body bytes arrive.
+        let mut remaining = remaining_length as usize;
+        let mut chunk = [0u8; 16 * 1024];
+        while remaining > 0 {
+            let to_read = remaining.min(chunk.len());
+            let n = tokio::time::timeout(BODY_CHUNK_TIMEOUT, reader.read(&mut chunk[..to_read]))
                 .await
+                .map_err(|_| anyhow::anyhow!("Timed out reading packet body"))?
                 .context("Failed to read packet body")?;
+            if n == 0 {
+                return Err(anyhow::anyhow!("Unexpected EOF while reading packet body"));
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            remaining -= n;
         }
         Ok(())
     }
@@ -224,9 +232,17 @@ impl ConnectionHandler {
         let connection_id_client = connection_id.clone();
         let mut read_buffer = BytesMut::with_capacity(512);
         let mut parse_scratch = BytesMut::with_capacity(512);
-        let client_to_backend = tokio::spawn(async move {
+        const BUFFER_SHRINK_THRESHOLD: usize = 64 * 1024;
+        let mut client_to_backend = tokio::spawn(async move {
             loop {
-                read_buffer.clear();
+                if read_buffer.capacity() > BUFFER_SHRINK_THRESHOLD {
+                    read_buffer = BytesMut::with_capacity(512);
+                } else {
+                    read_buffer.clear();
+                }
+                if parse_scratch.capacity() > BUFFER_SHRINK_THRESHOLD {
+                    parse_scratch = BytesMut::with_capacity(512);
+                }
                 let packet_buf =
                     match Self::read_packet_into(&mut client_read, &mut read_buffer).await {
                         Ok(()) => read_buffer.split(),
@@ -432,65 +448,69 @@ impl ConnectionHandler {
         let stats_manager_backend = stats_manager.clone();
         let connection_id_backend = connection_id_for_stats.clone();
         let schema_validator_backend = self.schema_validator.clone();
-        let backend_to_client = tokio::spawn(async move {
+        let enable_events_backend = self.config.enable_events;
+        let mut backend_to_client = tokio::spawn(async move {
             loop {
                 // Use raw receive: forward broker bytes verbatim (MQTT-version-agnostic, zero re-encode)
                 match backend_receiver.receive_raw().await {
                     Ok(raw_packet) => {
-                        // Parse to emit MQTT event for outbound PUBLISH packets
-                        if let Ok((pkt, _ver)) = UnifiedPacket::parse_auto(&raw_packet) {
-                            if pkt.is_publish() {
-                                if let Some(topic) = pkt.topic() {
-                                    let mut mqtt_event =
-                                        MqttEvent::new("PUBLISH".to_string()).with_topic(topic);
-                                    if let Some(qos) = pkt.qos() {
-                                        mqtt_event = mqtt_event.with_qos(qos);
-                                    }
-                                    let payload_bytes = pkt.payload();
-                                    if let Some(pb) = payload_bytes {
-                                        mqtt_event = mqtt_event
-                                            .with_payload(String::from_utf8_lossy(&pb).to_string());
-                                        mqtt_event = mqtt_event.with_payload_len(pb.len());
-                                    } else if let Some(pl) = pkt.payload_len() {
-                                        mqtt_event = mqtt_event.with_payload_len(pl);
-                                    }
-                                    if let Some(props) = pkt.user_properties() {
-                                        mqtt_event = mqtt_event.with_user_properties(props);
-                                    }
-                                    if let Some(ct) = pkt.content_type() {
-                                        mqtt_event = mqtt_event.with_content_type(ct);
-                                    }
-                                    if let Some(rt) = pkt.response_topic() {
-                                        mqtt_event = mqtt_event.with_response_topic(rt);
-                                    }
-                                    if let Some(cd) = pkt.correlation_data() {
-                                        mqtt_event = mqtt_event.with_correlation_data(cd);
-                                    }
-                                    let validation_topic_out = mqtt_event.topic.clone();
-                                    let validation_payload_out = mqtt_event.payload.clone();
-                                    event_emitter_backend.emit(Event::new(
-                                        connection_id_event.to_string(),
-                                        Direction::Outbound,
-                                        EventKind::Mqtt(mqtt_event),
-                                    ));
-                                    // Schema validation for outbound PUBLISH
-                                    if let (
-                                        Some(ref validator),
-                                        Some(ref topic),
-                                        Some(ref payload),
-                                    ) = (
-                                        &schema_validator_backend,
-                                        &validation_topic_out,
-                                        &validation_payload_out,
-                                    ) {
-                                        if let Some(ve) = crate::validation::validate_event(
-                                            &Some(validator.clone()),
-                                            &connection_id_event,
+                        // Parse to emit MQTT event for outbound PUBLISH packets only when capture is enabled
+                        if enable_events_backend {
+                            if let Ok((pkt, _ver)) = UnifiedPacket::parse_auto(&raw_packet) {
+                                if pkt.is_publish() {
+                                    if let Some(topic) = pkt.topic() {
+                                        let mut mqtt_event =
+                                            MqttEvent::new("PUBLISH".to_string()).with_topic(topic);
+                                        if let Some(qos) = pkt.qos() {
+                                            mqtt_event = mqtt_event.with_qos(qos);
+                                        }
+                                        let payload_bytes = pkt.payload();
+                                        if let Some(pb) = payload_bytes {
+                                            mqtt_event = mqtt_event.with_payload(
+                                                String::from_utf8_lossy(&pb).to_string(),
+                                            );
+                                            mqtt_event = mqtt_event.with_payload_len(pb.len());
+                                        } else if let Some(pl) = pkt.payload_len() {
+                                            mqtt_event = mqtt_event.with_payload_len(pl);
+                                        }
+                                        if let Some(props) = pkt.user_properties() {
+                                            mqtt_event = mqtt_event.with_user_properties(props);
+                                        }
+                                        if let Some(ct) = pkt.content_type() {
+                                            mqtt_event = mqtt_event.with_content_type(ct);
+                                        }
+                                        if let Some(rt) = pkt.response_topic() {
+                                            mqtt_event = mqtt_event.with_response_topic(rt);
+                                        }
+                                        if let Some(cd) = pkt.correlation_data() {
+                                            mqtt_event = mqtt_event.with_correlation_data(cd);
+                                        }
+                                        let validation_topic_out = mqtt_event.topic.clone();
+                                        let validation_payload_out = mqtt_event.payload.clone();
+                                        event_emitter_backend.emit(Event::new(
+                                            connection_id_event.to_string(),
                                             Direction::Outbound,
-                                            topic,
-                                            payload,
+                                            EventKind::Mqtt(mqtt_event),
+                                        ));
+                                        // Schema validation for outbound PUBLISH
+                                        if let (
+                                            Some(ref validator),
+                                            Some(ref topic),
+                                            Some(ref payload),
+                                        ) = (
+                                            &schema_validator_backend,
+                                            &validation_topic_out,
+                                            &validation_payload_out,
                                         ) {
-                                            event_emitter_backend.emit(ve);
+                                            if let Some(ve) = crate::validation::validate_event(
+                                                &Some(validator.clone()),
+                                                &connection_id_event,
+                                                Direction::Outbound,
+                                                topic,
+                                                payload,
+                                            ) {
+                                                event_emitter_backend.emit(ve);
+                                            }
                                         }
                                     }
                                 }
@@ -526,8 +546,18 @@ impl ConnectionHandler {
         });
 
         tokio::select! {
-            result = client_to_backend => if let Err(e) = result { error!(error = %e, "Client->backend task error"); },
-            result = backend_to_client => if let Err(e) = result { error!(error = %e, "Backend->client task error"); },
+            result = &mut client_to_backend => {
+                backend_to_client.abort();
+                if let Err(e) = result {
+                    error!(error = %e, "Client->backend task error");
+                }
+            }
+            result = &mut backend_to_client => {
+                client_to_backend.abort();
+                if let Err(e) = result {
+                    error!(error = %e, "Backend->client task error");
+                }
+            }
         }
 
         info!(peer_addr = %client_addr, "Connection closed");
@@ -668,5 +698,29 @@ mod tests {
         fn prop_is_publish_packet_no_panic(byte: u8) {
             ConnectionHandler::is_publish_packet(byte);
         }
+    }
+
+    #[tokio::test]
+    async fn test_read_packet_into_rejects_oversized_and_does_not_preallocate() {
+        // 5-byte header claiming 10 MiB (10_485_760 = 0x80 0x80 0x80 0x05 in MQTT varint)
+        // followed immediately by EOF: must fail without pre-allocating 10 MiB.
+        let truncated_10mib = vec![0x30u8, 0x80, 0x80, 0x80, 0x05];
+        let mut reader = MockReader::new(truncated_10mib);
+        let mut buf = BytesMut::with_capacity(512);
+        let err = ConnectionHandler::read_packet_into(&mut reader, &mut buf).await;
+        assert!(err.is_err());
+        assert!(
+            buf.capacity() < 64 * 1024,
+            "Buffer pre-allocated {} bytes on truncated 10 MiB header",
+            buf.capacity()
+        );
+
+        // Claiming 16 MiB (exceeds 10 MiB cap): must be rejected immediately.
+        let oversized_16mib = vec![0x30u8, 0x80, 0x80, 0x80, 0x08];
+        let mut reader2 = MockReader::new(oversized_16mib);
+        let mut buf2 = BytesMut::with_capacity(512);
+        let err2 = ConnectionHandler::read_packet_into(&mut reader2, &mut buf2).await;
+        assert!(err2.is_err());
+        assert!(err2.unwrap_err().to_string().contains("Packet too large"));
     }
 }

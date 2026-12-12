@@ -131,13 +131,59 @@ impl tokio::io::AsyncWrite for BackendStream {
 /// - Write operations send to channel (lock-free, cached sender)
 /// - Dedicated I/O task handles writes (no lock contention)
 /// - Read operations use channel (lock-free, dedicated read task)
+///
+/// Internal guard that aborts backend I/O tasks when the last handle drops.
+struct ForwarderTaskGuard {
+    read_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    write_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl ForwarderTaskGuard {
+    fn new() -> Self {
+        Self {
+            read_task: std::sync::Mutex::new(None),
+            write_task: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn set_read_task(&self, handle: tokio::task::JoinHandle<()>) {
+        if let Ok(mut guard) = self.read_task.lock() {
+            if let Some(old) = guard.replace(handle) {
+                old.abort();
+            }
+        }
+    }
+
+    fn set_write_task(&self, handle: tokio::task::JoinHandle<()>) {
+        if let Ok(mut guard) = self.write_task.lock() {
+            if let Some(old) = guard.replace(handle) {
+                old.abort();
+            }
+        }
+    }
+}
+
+impl Drop for ForwarderTaskGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.read_task.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        if let Ok(mut guard) = self.write_task.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+    }
+}
+
 pub struct BackendForwarder {
     read_half: Arc<tokio::sync::Mutex<Option<tokio::io::ReadHalf<BackendStream>>>>, // For updates on reconnect (can be removed later)
     read_rx: ReadChannelType, // Lock-free access to read channel (mutex only for recv())
-    read_task_handle: Arc<tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
+    tasks: Arc<ForwarderTaskGuard>,
     write_tx: WriteSenderType, // Lock-free atomic access to sender
     write_tx_mutex: Arc<tokio::sync::Mutex<Option<mpsc::Sender<BytesMut>>>>, // For updates on reconnect
-    write_task_handle: Arc<tokio::sync::Mutex<Option<tokio::task::JoinHandle<()>>>>,
     config: Arc<Config>,
     event_emitter: Option<Arc<dyn crate::events::EventEmitter>>,
     alert_sender: Option<Arc<AlertSender>>,
@@ -164,10 +210,9 @@ impl BackendForwarder {
         let forwarder = Self {
             read_half: Arc::new(tokio::sync::Mutex::new(None)),
             read_rx: Arc::new(ArcSwap::from_pointee(None)),
-            read_task_handle: Arc::new(tokio::sync::Mutex::new(None)),
+            tasks: Arc::new(ForwarderTaskGuard::new()),
             write_tx: Arc::new(ArcSwap::from_pointee(None)),
             write_tx_mutex: Arc::new(tokio::sync::Mutex::new(None)),
-            write_task_handle: Arc::new(tokio::sync::Mutex::new(None)),
             config: config.clone(),
             event_emitter: event_emitter.clone(),
             alert_sender: alert_sender.clone(),
@@ -240,11 +285,6 @@ impl BackendForwarder {
                     // Split stream into read and write halves
                     let (read_half, write_half) = tokio::io::split(stream);
 
-                    // Stop old read task if it exists
-                    if let Some(old_task) = self.read_task_handle.lock().await.take() {
-                        old_task.abort();
-                    }
-
                     // Create channel for lock-free reads (bounded — backpressure if client is slow)
                     let (read_tx, read_rx) = mpsc::channel(256);
 
@@ -257,11 +297,16 @@ impl BackendForwarder {
                     let read_task = tokio::spawn(async move {
                         let mut read_half = read_half; // Owned, no lock needed!
                         let mut read_buffer = BytesMut::with_capacity(512); // Reuse buffer
+                        const BUFFER_SHRINK_THRESHOLD: usize = 64 * 1024;
                         loop {
                             // Read complete packet (header + remaining length + body) as raw bytes.
                             // We do NOT parse here — the proxy is transparent and must forward bytes
                             // from broker→client regardless of MQTT version (4 or 5).
-                            read_buffer.clear(); // Clear but keep capacity
+                            if read_buffer.capacity() > BUFFER_SHRINK_THRESHOLD {
+                                read_buffer = BytesMut::with_capacity(512);
+                            } else {
+                                read_buffer.clear();
+                            }
                             match Self::read_complete_packet_into(&mut read_half, &mut read_buffer)
                                 .await
                             {
@@ -282,13 +327,8 @@ impl BackendForwarder {
                         }
                     });
 
-                    // Store read task handle
-                    *self.read_task_handle.lock().await = Some(read_task);
-
-                    // Stop old write task if it exists
-                    if let Some(old_task) = self.write_task_handle.lock().await.take() {
-                        old_task.abort();
-                    }
+                    // Store read task handle (automatically aborts previous task if any)
+                    self.tasks.set_read_task(read_task);
 
                     // Create channel for lock-free writes (bounded — backpressure if backend is slow)
                     let (write_tx, mut write_rx) = mpsc::channel(256);
@@ -397,8 +437,8 @@ impl BackendForwarder {
                         }
                     });
 
-                    // Store write task handle
-                    *self.write_task_handle.lock().await = Some(write_task);
+                    // Store write task handle (automatically aborts previous task if any)
+                    self.tasks.set_write_task(write_task);
 
                     // Emit reconnection success event
                     if let Some(ref emitter) = self.event_emitter {
@@ -590,15 +630,34 @@ impl BackendForwarder {
             multiplier *= 128;
         }
 
-        // Read remaining bytes
-        if remaining_length > 0 {
-            buf.reserve(remaining_length as usize);
-            let start_len = buf.len();
-            buf.resize(start_len + remaining_length as usize, 0);
-            read_half
-                .read_exact(&mut buf[start_len..])
+        // Cap packet size identically to the client reader to prevent OOM DoS
+        // from a malicious or misbehaving broker claiming up to 256 MiB.
+        const MAX_PACKET_BYTES: u32 = 10 * 1024 * 1024;
+        const BODY_CHUNK_TIMEOUT: Duration = Duration::from_secs(30);
+        if remaining_length > MAX_PACKET_BYTES {
+            return Err(anyhow::anyhow!(
+                "Backend packet too large: {} bytes (max {})",
+                remaining_length,
+                MAX_PACKET_BYTES
+            ));
+        }
+
+        // Read remaining bytes incrementally in bounded chunks
+        let mut remaining = remaining_length as usize;
+        let mut chunk = [0u8; 16 * 1024];
+        while remaining > 0 {
+            let to_read = remaining.min(chunk.len());
+            let n = tokio::time::timeout(BODY_CHUNK_TIMEOUT, read_half.read(&mut chunk[..to_read]))
                 .await
+                .map_err(|_| anyhow::anyhow!("Timed out reading packet body from backend"))?
                 .context("Failed to read packet body from backend")?;
+            if n == 0 {
+                return Err(anyhow::anyhow!(
+                    "Unexpected EOF reading packet body from backend"
+                ));
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            remaining -= n;
         }
 
         Ok(())
@@ -771,10 +830,9 @@ impl BackendForwarder {
         Self {
             read_half: self.read_half.clone(),
             read_rx: self.read_rx.clone(),
-            read_task_handle: self.read_task_handle.clone(),
+            tasks: self.tasks.clone(),
             write_tx: self.write_tx.clone(),
             write_tx_mutex: self.write_tx_mutex.clone(),
-            write_task_handle: self.write_task_handle.clone(),
             config: self.config.clone(),
             event_emitter: self.event_emitter.clone(),
             alert_sender: self.alert_sender.clone(),

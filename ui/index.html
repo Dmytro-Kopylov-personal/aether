@@ -1060,7 +1060,12 @@ function topicColour(topic) {
 }
 
 function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function truncate(s, n) {
@@ -1388,7 +1393,7 @@ function renderDetail(pkt, prefix) {
     } else {
       decoded += fieldRow('Topic', '<span style="color:var(--dim)">—</span>');
     }
-    decoded += fieldRow('Packet Type', pkt.packetType || '—');
+    decoded += fieldRow('Packet Type', escHtml(pkt.packetType || '—'));
     decoded += fieldRow('QoS', pkt.qos ?? '—');
     decoded += fieldRow('Payload Length', pkt.payloadLen != null ? `${pkt.payloadLen} B` : '—');
     if (pkt.connectionId) {
@@ -1400,13 +1405,16 @@ function renderDetail(pkt, prefix) {
   decoded += '<div style="margin-left:4px;padding:6px 8px;background:var(--bg3);border-radius:2px;max-height:300px;overflow-y:auto;font-family:var(--mono);font-size:11px">';
   decoded += pkt.payload ? prettyPayload(pkt.payload) : '<span style="color:var(--dim)">(empty)</span>';
   decoded += '</div>';
-  const safeTopic = topic.replace(/'/g, "\\'");
-  const safePayload = (pkt.payload || '').replace(/'/g, "\\'");
   decoded += `<div style="margin-top:6px">
-    <button class="detail-copy" onclick="copyText('${safeTopic}')">Copy topic</button>
-    <button class="detail-copy" onclick="copyText('${safePayload}')">Copy payload</button>
+    <button class="detail-copy" data-copy="topic">Copy topic</button>
+    <button class="detail-copy" data-copy="payload">Copy payload</button>
   </div>`;
-  document.getElementById(prefix + 'dt-decoded').innerHTML = decoded;
+  const decodedEl = document.getElementById(prefix + 'dt-decoded');
+  decodedEl.innerHTML = decoded;
+  const copyTopicBtn = decodedEl.querySelector('[data-copy="topic"]');
+  if (copyTopicBtn) copyTopicBtn.addEventListener('click', () => copyText(topic));
+  const copyPayloadBtn = decodedEl.querySelector('[data-copy="payload"]');
+  if (copyPayloadBtn) copyPayloadBtn.addEventListener('click', () => copyText(pkt.payload || ''));
 
   // Raw tab
   let raw = '';
@@ -1582,12 +1590,13 @@ function renderTopicTree(containerId, filterQ) {
       const color = isLeaf ? topicColour(fullPath) : 'var(--dim)';
       const msgCount = child.count;
 
-      html += `<div class="tree-node" data-path="${fullPath}">`;
-      html += `<div class="tree-row${selected ? ' selected' : ''}" data-path="${fullPath}" style="padding-left:${8 + depth * 14}px">`;
+      const safePath = escHtml(fullPath);
+      html += `<div class="tree-node" data-path="${safePath}">`;
+      html += `<div class="tree-row${selected ? ' selected' : ''}" data-path="${safePath}" style="padding-left:${8 + depth * 14}px">`;
 
       // Toggle
       if (isBranch) {
-        html += `<span class="tree-toggle" data-path="${fullPath}">${expanded ? '▾' : '▸'}</span>`;
+        html += `<span class="tree-toggle" data-path="${safePath}">${expanded ? '▾' : '▸'}</span>`;
       } else {
         html += `<span class="tree-toggle empty">·</span>`;
       }
@@ -1595,14 +1604,14 @@ function renderTopicTree(containerId, filterQ) {
       // Dot
       html += `<span class="tree-dot" style="background:${color}"></span>`;
       // Name
-      html += `<span class="tree-name${isBranch ? ' branch' : ''}" title="${fullPath}">${escHtml(name)}</span>`;
+      html += `<span class="tree-name${isBranch ? ' branch' : ''}" title="${safePath}">${escHtml(name)}</span>`;
       // Count
       html += `<span class="tree-count">${formatCount(msgCount)}</span>`;
       html += `</div>`;
 
       // Children
       if (isBranch) {
-        html += `<div class="tree-children${expanded ? '' : ' collapsed'}" data-path="${fullPath}">`;
+        html += `<div class="tree-children${expanded ? '' : ' collapsed'}" data-path="${safePath}">`;
         renderNode(child, fullPath, depth + 1);
         html += `</div>`;
       }

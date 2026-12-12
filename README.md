@@ -201,6 +201,7 @@ Config-file-only options: `shutdown_timeout_secs` (default 30) — graceful shut
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--http-port <port>` | — | HTTP API + UI server port |
+| `--http-bind <addr>` | 127.0.0.1 | HTTP server bind address (use `0.0.0.0` for LAN/Docker) |
 | `--http-ui-dir <path>` | embedded | Override embedded UI with static files from a directory |
 
 ### Validation
@@ -237,6 +238,7 @@ Config-file-only options: `shutdown_timeout_secs` (default 30) — graceful shut
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--metrics-port <port>` | — | Prometheus `/metrics` endpoint |
+| `--metrics-bind <addr>` | 127.0.0.1 | Prometheus server bind address (use `0.0.0.0` for LAN/Docker) |
 | `--disable-stats` | off | Disable per-connection stats |
 | `--log-format text\|json` | text | Log output format |
 

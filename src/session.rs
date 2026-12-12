@@ -234,7 +234,7 @@ impl SessionManager {
             let conn = rusqlite::Connection::open(&store.db_path)?;
             conn.execute_batch("PRAGMA busy_timeout=5000;")?;
             let mut stmt = conn.prepare(
-                "SELECT id, timestamp_ns, connection_id, direction, kind_type, packet_type, topic, qos, payload_len, payload FROM events WHERE session_id = ?1 ORDER BY timestamp_ns ASC",
+                "SELECT id, timestamp_ns, connection_id, direction, kind_type, packet_type, topic, qos, payload_len, payload FROM events WHERE session_id = ?1 ORDER BY timestamp_ns ASC LIMIT 500000",
             )?;
             let events = stmt
                 .query_map(rusqlite::params![id], |row| {

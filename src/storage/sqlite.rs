@@ -88,6 +88,11 @@ impl SqliteTransport {
     ) -> Result<(Self, Arc<SqliteStore>), rusqlite::Error> {
         // Initialise schema
         let conn = Connection::open(db_path)?;
+        #[cfg(unix)]
+        if db_path != ":memory:" {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(db_path, std::fs::Permissions::from_mode(0o600));
+        }
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA synchronous=NORMAL;
@@ -896,8 +901,14 @@ impl SqliteStore {
             let conn = Connection::open(&path)?;
             conn.execute_batch("PRAGMA busy_timeout=5000;")?;
 
-            let like_pattern = format!("%{}%", query);
-            let mut where_clauses = vec!["(topic LIKE ?1 OR payload LIKE ?1)".to_string()];
+            let escaped = query
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            let like_pattern = format!("%{}%", escaped);
+            let mut where_clauses = vec![
+                "(topic LIKE ?1 ESCAPE '\\' OR payload LIKE ?1 ESCAPE '\\')".to_string(),
+            ];
             let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = vec![Box::new(like_pattern)];
             let mut next_param = 2;
 
