@@ -12,7 +12,7 @@ body:
     attributes:
       label: Aether version
       description: Output of `aether --version` (or the commit hash if built from source)
-      placeholder: "aether 0.2.0"
+      placeholder: "aether 0.2.1"
     validations:
       required: true
   - type: dropdown

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aether"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "aetherctl"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clap",
  "serde",
